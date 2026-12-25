@@ -154,3 +154,10 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
 - Piece blame names a peer or a webseed only if it supplied every block; otherwise nobody is blamed. A webseed that alone served a bad piece pauses, and only a good piece resets its backoff.
 - A cached layout moves into its disk job and back, so another torrent's failure cannot drop it. Webseeds use the shared DNS cache.
 - Not changed: BEP-15 UDP connect retransmit (the live timeout counts by phase were not readable) and the uTP MTU probe resend (no live evidence).
+
+## Queue stall survives restart (2026-12-25)
+
+- QS-1 A running torrent that is queue-stalled carries `queue_stalled` in its `.resume`. After a restart it starts
+  without waiting for a slot and takes none until it moves data. Upstream 4.1.4 resets every idle timer at start,
+  so dead downloads fill the slots for `queue_stalled_minutes` and healthy ones show as queued. Upstream ignores
+  the extra key. A manual pause clears it. The first restart after the upgrade behaves as before.

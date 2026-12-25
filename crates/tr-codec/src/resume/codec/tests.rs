@@ -21,3 +21,18 @@ fn roundtrips_ten_tib_bitfield() -> Result<(), Box<dyn std::error::Error>> {
     );
     Ok(())
 }
+
+#[test]
+fn queue_stalled_round_trips_and_is_written_only_when_set() -> Result<(), crate::CodecError> {
+    for (value, written) in [(Some(true), true), (Some(false), false), (None, false)] {
+        let data = crate::resume::ResumeData {
+            queue_stalled: value,
+            ..Default::default()
+        };
+        let bytes = super::encode(&data, crate::compat::Style::Tr4);
+        assert_eq!(bytes.windows(13).any(|w| w == b"queue_stalled"), written);
+        let back = super::decode(&bytes, None)?;
+        assert_eq!(back.queue_stalled, value.filter(|&v| v));
+    }
+    Ok(())
+}

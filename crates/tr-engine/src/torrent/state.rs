@@ -14,7 +14,7 @@ mod resume;
 mod tamper;
 mod transitions;
 
-use resume::{elapsed_ms, normalize_resume_defaults, snapshot_entry_resume};
+use resume::{elapsed_ms, normalize_resume_defaults, restored_stall_secs, snapshot_entry_resume};
 
 pub use tamper::{
     FileStamp, apply_file_stamps, check_tampered_files, file_backing, record_file_stamp,
@@ -259,7 +259,8 @@ impl TorrentEntry {
             .last_active_instant
             .or(self.started_mono)
             .map(|i| (0, elapsed_ms(i)));
-        let idle_secs = queue_idle_secs(activity, self.date_started, act_dt, now, mono);
+        let idle_secs = restored_stall_secs(self, activity, cfg)
+            .or_else(|| queue_idle_secs(activity, self.date_started, act_dt, now, mono));
         let (id, is_queued) = (self.torrent.id, self.flags.is_queued);
         QueueCandidate {
             id,

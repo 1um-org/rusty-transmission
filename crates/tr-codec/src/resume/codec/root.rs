@@ -19,6 +19,7 @@ impl ResumeVisitor<'_> {
                 (F::ACTIVITY_DATE, TopKey::ActivityDate)
             }
             b"group" => (F::GROUP, TopKey::Group),
+            b"queue_stalled" => (F::QUEUE_STALLED, TopKey::QueueStalled),
             b"destination" => (F::DOWNLOAD_DIR, TopKey::Destination),
             b"incomplete_dir" | b"incomplete-dir" => (F::INCOMPLETE_DIR, TopKey::IncompleteDir),
             b"seeding_time_seconds" | b"seeding-time-seconds" => {
@@ -71,6 +72,9 @@ impl ResumeVisitor<'_> {
             TopKey::Paused => put_opt(&mut a.r.paused, ld, F::RUN, as_bool(&ev)),
             TopKey::ActivityDate => {
                 put_opt(&mut a.r.activity_date, ld, F::ACTIVITY_DATE, as_i64(&ev))
+            }
+            TopKey::QueueStalled => {
+                put_opt(&mut a.r.queue_stalled, ld, F::QUEUE_STALLED, as_bool(&ev))
             }
             TopKey::Group => put_opt(&mut a.r.group, ld, F::GROUP, as_ne_str(&ev)),
             TopKey::Destination => {

@@ -2,9 +2,9 @@
 
 use super::{TResult, TorrentLifecycle};
 use crate::error::TorrentError;
-use crate::torrent::TorrentId;
 use crate::torrent::queue::is_stalled_for_queue;
 use crate::torrent::state::{Activity, QueueDirection, is_done, queue_direction};
+use crate::torrent::{TorrentId, TorrentState};
 
 impl TorrentLifecycle {
     /// Counts active slots only when a stopped torrent could actually be queued.
@@ -43,10 +43,34 @@ impl TorrentLifecycle {
         }
         Ok(max == 0)
     }
+
+    /// Records which running torrents are stalled, so a restart keeps them out of the queue slots.
+    pub fn refresh_queue_stalled(&mut self, now: i64) {
+        let cfg = self.queue_cfg;
+        for e in self.torrents.values_mut() {
+            let stalled = match e.torrent.state {
+                TorrentState::Running => is_stalled_for_queue(
+                    e.to_candidate(&cfg, now).idle_secs,
+                    cfg.queue_stalled_enabled,
+                    cfg.queue_stalled_minutes,
+                ),
+                TorrentState::Queued => false,
+                // Stopped (shutdown) and verifying torrents keep what they had.
+                _ => continue,
+            };
+            let value = stalled.then_some(true);
+            if e.resume.queue_stalled != value {
+                e.resume.queue_stalled = value;
+                e.flags.mark_dirty(&mut e.torrent);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use tr_codec::bitfield::Bitfield;
     use tr_codec::resume::ResumeData;
 
@@ -136,6 +160,44 @@ mod tests {
         let e_ps2 = lc.torrents.get(&ps2).ok_or("ps2")?;
         assert_eq!(e_ps2.torrent.state, TorrentState::Queued);
         assert_eq!(e_ps2.activity(&cfg), Activity::SeedWait);
+        Ok(())
+    }
+
+    #[test]
+    fn restart_keeps_stalled_downloads_out_of_queue_slots() -> TestResult {
+        let cfg = QueueConfig {
+            download_queue_size: 1,
+            ..QueueConfig::default()
+        };
+        let mut lc = TorrentLifecycle::new(cfg);
+        let stalled = lc.add(pair_params(1))?;
+        let idle = Instant::now().checked_sub(Duration::from_secs(31 * 60));
+        lc.entry_mut(stalled)?.flags.last_active_instant = Some(idle.ok_or("uptime")?);
+        let healthy = lc.add(pair_params(2))?;
+        let queued = lc.add(pair_params(3))?;
+
+        // Two restarts in a row: the second must still know which torrent was stalled.
+        let mut ids = [stalled, healthy, queued];
+        for _ in 0..2 {
+            lc.refresh_queue_stalled(1_000);
+            let mut next = TorrentLifecycle::new(cfg);
+            let mut restored = ids;
+            for (slot, (tag, id)) in restored.iter_mut().zip((1..).zip(ids)) {
+                lc.stop(id, 1_000, false)?; // what shutdown does before saving
+                let resume = Box::new(lc.entry_mut(id)?.snapshot_resume());
+                *slot = next.add_with_resume(pair_params(tag), Some(resume))?;
+            }
+            (lc, ids) = (next, restored);
+            let states = ids.map(|id| lc.torrents.get(&id).map(|e| &e.torrent.state));
+            let running = Some(&TorrentState::Running);
+            assert_eq!(states, [running, running, Some(&TorrentState::Queued)]);
+        }
+
+        // A manual pause forgets the stall, so the next start waits for a slot again.
+        lc.stop(ids[0], 1_000, true)?;
+        lc.start(ids[0], false, Some(true), 1_000, true)?;
+        let state = &lc.entry_mut(ids[0])?.torrent.state;
+        assert_eq!(*state, TorrentState::Queued);
         Ok(())
     }
 }

@@ -17,6 +17,7 @@ pub(super) enum TopKey {
     MaxPeers,
     Paused,
     ActivityDate,
+    QueueStalled,
     Group,
     Destination,
     IncompleteDir,

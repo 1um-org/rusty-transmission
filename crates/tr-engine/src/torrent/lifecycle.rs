@@ -92,7 +92,10 @@ impl TorrentLifecycle {
         if p.is_new_torrent && has_meta {
             let _ = self.request_verify(id, p.now_unix)?;
         } else if auto {
-            self.start(id, !has_meta, has_data, p.now_unix, false)?;
+            let stalled = self.queue_cfg.queue_stalled_enabled
+                && self.entry_mut(id)?.resume.queue_stalled == Some(true);
+            // A stalled torrent takes no slot, so it restarts without waiting for one.
+            self.start(id, !has_meta || stalled, has_data, p.now_unix, false)?;
         }
         Ok(id)
     }
@@ -135,6 +138,7 @@ impl TorrentLifecycle {
         let e = self.entry_mut(id)?;
         if clear {
             e.flags.start_when_stable = false;
+            e.resume.queue_stalled = None;
             e.flags.mark_dirty(&mut e.torrent);
         }
         e.stop_entry(now)?;

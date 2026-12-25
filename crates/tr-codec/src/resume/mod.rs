@@ -31,6 +31,7 @@ pub mod fields {
     pub const GROUP: u64 = 1 << 23;
     pub const SEQUENTIAL_DOWNLOAD: u64 = 1 << 24;
     pub const SEQUENTIAL_DOWNLOAD_FROM_PIECE: u64 = 1 << 25;
+    pub const QUEUE_STALLED: u64 = 1 << 26;
     pub const ALL: u64 = u64::MAX;
 }
 
@@ -111,6 +112,8 @@ pub struct ResumeData {
     pub idle_limit: Option<IdleLimitResume>,
     pub peers_v4: Vec<ResumePeer4>,
     pub peers_v6: Vec<ResumePeer6>,
+    /// Set while a running torrent is queue-stalled. Not an upstream key.
+    pub queue_stalled: Option<bool>,
     pub fields_loaded: u64,
 }
 

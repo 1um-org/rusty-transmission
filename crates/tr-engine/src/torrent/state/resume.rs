@@ -6,6 +6,8 @@ use tr_codec::resume::ResumeData;
 
 use super::{TorrentEntry, active_secs};
 use crate::torrent::TorrentState;
+use crate::torrent::queue::QueueConfig;
+use crate::torrent::state::Activity;
 
 pub(super) fn snapshot_entry_resume(entry: &TorrentEntry) -> ResumeData {
     let (mut out, t) = (entry.resume.clone(), &entry.torrent);
@@ -39,6 +41,19 @@ pub(super) fn snapshot_entry_resume(entry: &TorrentEntry) -> ResumeData {
     }
     normalize_resume_defaults(&mut out);
     out
+}
+
+/// A torrent that was stalled before a restart stays stalled until it moves data again.
+pub(super) fn restored_stall_secs(
+    entry: &TorrentEntry,
+    act: Activity,
+    cfg: &QueueConfig,
+) -> Option<i64> {
+    let restored = entry.resume.queue_stalled == Some(true)
+        && entry.flags.last_active_instant.is_none()
+        && matches!(act, Activity::Download | Activity::Seed);
+    let secs = cfg.queue_stalled_minutes.saturating_mul(60);
+    restored.then(|| i64::try_from(secs).unwrap_or(i64::MAX))
 }
 
 pub(super) fn elapsed_ms(i: Instant) -> u64 {

@@ -90,6 +90,9 @@ pub fn encode(d: &ResumeData, style: Style) -> Vec<u8> {
     if d.pieces.is_some() || d.blocks.is_some() || !d.mtimes.is_empty() {
         write_progress(&mut out, d);
     }
+    if d.queue_stalled == Some(true) {
+        kv_opt_i(&mut out, b"queue_stalled", Some(1));
+    }
     if let Some(r) = d.ratio_limit {
         push_bytes(&mut out, k(b"ratio_limit", b"ratio-limit"));
         out.push(b'd');

@@ -41,6 +41,7 @@ impl SessionActor {
             log::debug!("Verify could not start: {error}");
         }
         let now_unix = self.inbox.seams.clock.now_unix();
+        self.inbox.state.torrents.refresh_queue_stalled(now_unix);
         self.promote_queued(now_unix);
         self.pulse_peer_bandwidth();
         self.dial_peers();
