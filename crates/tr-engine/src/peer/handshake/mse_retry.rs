@@ -9,8 +9,6 @@ fn is_connect_level_io_kind(kind: io::ErrorKind) -> bool {
     matches!(
         kind,
         io::ErrorKind::ConnectionRefused
-            | io::ErrorKind::ConnectionReset
-            | io::ErrorKind::ConnectionAborted
             | io::ErrorKind::NotConnected
             | io::ErrorKind::AddrNotAvailable
             | io::ErrorKind::NetworkUnreachable
@@ -20,6 +18,9 @@ fn is_connect_level_io_kind(kind: io::ErrorKind) -> bool {
 }
 
 /// Returns `true` for transport/connect-level failures where plaintext retry on TCP is futile.
+///
+/// `ConnectionReset`, `ConnectionAborted` and EOF are not listed: after a TCP connect they are
+/// how a peer rejects MSE, so `Preferred` mode must still try plaintext.
 pub fn is_connect_level_error(err: &HandshakeError) -> bool {
     match err {
         HandshakeError::Timeout => true,

@@ -34,7 +34,8 @@ async fn utp_failed_dh_pool_recycle_outbound_index_skip_and_ban_redaction() -> R
         let _ = actor.on_handshake(res);
     }
     assert_eq!(actor.network.manager.hs_aux.0.len(), 1);
-    assert!(actor.prefers_tcp(remote, 1_000_000));
+    let now = 1_000; // `ManualClock` takes milliseconds.
+    assert!(actor.prefers_tcp(remote, now));
     let srv_p = PeerAddr::new(srv_ok.peer_addr()?)?;
     let due = Instant::now() + Duration::from_secs(5);
     let srv_tp = PeerTransport::tcp(srv_ok, srv_p, FamilyPolicy::V4Only)?;
@@ -51,8 +52,8 @@ async fn utp_failed_dh_pool_recycle_outbound_index_skip_and_ban_redaction() -> R
     let _ = (r_out.map_err(|(e, _)| e)?, r_in.map_err(|(e, _)| e)?);
     actor.drain_handshake_feedback();
     assert_eq!(actor.network.manager.hs_aux.0.len(), 0);
-    assert!(actor.prefers_tcp(remote, 1_000_000));
-    assert!(!actor.prefers_tcp(remote, 1_000_000 + TCP_PREF_TTL_SEC));
+    assert!(actor.prefers_tcp(remote, now));
+    assert!(!actor.prefers_tcp(remote, now + TCP_PREF_TTL_SEC));
 
     // File-selection DND epoch bump clears seed cooldown on `tid`.
     let (mgr, bl) = (&mut actor.network.manager, &actor.inbox.state.blocklist);
@@ -98,8 +99,6 @@ fn connect_level_errors_skip_plaintext_retry_and_split_counters() -> Res {
 
     for kind in [
         io::ErrorKind::ConnectionRefused,
-        io::ErrorKind::ConnectionReset,
-        io::ErrorKind::ConnectionAborted,
         io::ErrorKind::NotConnected,
         io::ErrorKind::AddrNotAvailable,
         io::ErrorKind::NetworkUnreachable,
@@ -121,18 +120,21 @@ fn connect_level_errors_skip_plaintext_retry_and_split_counters() -> Res {
     }
 
     let eof = HandshakeError::Io(io::Error::from(io::ErrorKind::UnexpectedEof));
-    assert_eq!(
-        plan_reconnect(
-            attempt,
-            EncryptionMode::EncryptionPreferred,
-            false,
-            &eof,
-            &mut ctx.catalog
-        ),
-        Some(RetryPlan::RetryPlain {
-            transport: TransportKind::Tcp
-        })
-    );
+    let reset = HandshakeError::Io(io::Error::from(io::ErrorKind::ConnectionReset));
+    for err in [&eof, &reset] {
+        assert_eq!(
+            plan_reconnect(
+                attempt,
+                EncryptionMode::EncryptionPreferred,
+                false,
+                err,
+                &mut ctx.catalog
+            ),
+            Some(RetryPlan::RetryPlain {
+                transport: TransportKind::Tcp
+            })
+        );
+    }
 
     let plain_eof = post_tcp_dial(handshake_error_with_mode(eof, true));
     let mse_codec = post_tcp_dial(handshake_error_with_mode(

@@ -63,7 +63,9 @@ fn utp_failed_timeout_only_and_reconnect_plans() -> TestResult {
     let eof = HandshakeError::Io(io::Error::from(io::ErrorKind::UnexpectedEof));
     let codec = HandshakeError::Codec(CodecError::Invalid("bad mse".into()));
     let io_other = HandshakeError::Io(io::Error::other("other"));
-    for err in [&eof, &codec, &io_other] {
+    let reset = HandshakeError::Io(io::Error::from(io::ErrorKind::ConnectionReset));
+    let aborted = HandshakeError::Io(io::Error::from(io::ErrorKind::ConnectionAborted));
+    for err in [&eof, &reset, &aborted, &codec, &io_other] {
         assert!(!is_connect_level_error(err));
         assert_eq!(
             plan_reconnect(
@@ -81,8 +83,6 @@ fn utp_failed_timeout_only_and_reconnect_plans() -> TestResult {
 
     let connect_kinds = [
         io::ErrorKind::ConnectionRefused,
-        io::ErrorKind::ConnectionReset,
-        io::ErrorKind::ConnectionAborted,
         io::ErrorKind::NotConnected,
         io::ErrorKind::AddrNotAvailable,
         io::ErrorKind::NetworkUnreachable,
