@@ -138,7 +138,8 @@ impl SessionActor {
         if delta_dl > 0
             && let Some((g, blk)) = block_info
         {
-            let source = Some(PieceSource::Peer(peer));
+            let active = self.network.book.get(peer);
+            let source = active.map(|a| PieceSource::Peer(a.connection.addr.socket_addr().ip()));
             record_block(&mut self.work.piece_blame, &entry.torrent, blk, source);
             let done = match &applied {
                 PeerAction::CheckPieces(pieces) => pieces.as_slice(),

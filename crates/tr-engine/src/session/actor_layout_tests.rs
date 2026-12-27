@@ -83,7 +83,7 @@ fn run_layout(actor: &mut SessionActor, id: TorrentId, layout: ReadyLayout) {
 #[tokio::test(flavor = "current_thread")]
 async fn agy02a_and_note1_cleanup() -> TestResult {
     let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "layout")?;
-    let (id, p1, p2) = (TorrentId(1), PeerConnectionId(1), PeerConnectionId(2));
+    let id = TorrentId(1);
     actor
         .network
         .local
@@ -91,9 +91,9 @@ async fn agy02a_and_note1_cleanup() -> TestResult {
         .insert(InfoHash::from_bytes([9; 20]), 999);
     let meta = sample_meta(2, 32_768, 32_768);
     let mut torrent = crate::torrent::Torrent::from_metainfo(id, meta)?;
-    for (idx, peer) in [(0, p1), (1, p2)] {
+    let sources = [[1; 4], [2; 4]].map(|ip| crate::session::timers::PieceSource::Peer(ip.into()));
+    for (idx, source) in (0..).zip(sources) {
         torrent.completed_blocks.set(idx as usize, true);
-        let source = crate::session::timers::PieceSource::Peer(peer);
         crate::session::timers::record_block(
             &mut actor.work.piece_blame,
             &torrent,
@@ -101,9 +101,10 @@ async fn agy02a_and_note1_cleanup() -> TestResult {
             Some(source),
         );
     }
-    actor.work.clear_peer_uploads(p1);
-    actor.work.clear_peer_uploads(p2);
-    assert_eq!(actor.work.piece_blame.get(&(id, 0)), Some(&None));
+    actor.work.clear_peer_uploads(PeerConnectionId(1));
+    actor.work.clear_peer_uploads(PeerConnectionId(2));
+    let kept = sources.map(Some).into();
+    assert_eq!(actor.work.piece_blame.get(id, 0), Some(&kept));
     let (blocks, dl) = (BlockInfo::new(16_384, 16_384)?, tmp.0.join("downloads"));
     let target = VerifyTarget {
         torrent_id: id,

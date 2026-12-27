@@ -2,46 +2,19 @@
 
 use super::WebseedState;
 use crate::error::EngineError;
-use crate::peer::PeerConnectionId;
 use crate::peer::mgr::PeerManager;
 use crate::peer::wire::WireOptions;
 use crate::session::init::StartupState;
 use crate::session::mediators::{WebseedTask, decode_webseed_batch};
 use crate::session::on_io::on_block_received;
 use crate::session::on_peer::{PeerBook, PeerControl};
-use crate::torrent::Torrent;
 use crate::torrent::{TorrentId, TorrentState};
-use std::collections::BTreeMap;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::session) enum PieceSource {
-    Peer(PeerConnectionId),
-    Webseed { generation: u64, index: usize },
-}
-
-pub(in crate::session) type PieceBlame = BTreeMap<(TorrentId, u32), Option<PieceSource>>;
-
-// Called after accepting a new block. Earlier untracked blocks have unknown suppliers.
-pub(in crate::session) fn record_block(
-    map: &mut PieceBlame,
-    torrent: &Torrent,
-    block: u32,
-    source: Option<PieceSource>,
-) {
-    let g = torrent.blocks;
-    for piece in g.block_loc(block).piece..=g.block_last_loc(block).piece {
-        let slot = map.entry((torrent.id, piece)).or_insert_with(|| {
-            let span = g.block_span_for_piece(piece);
-            let done = torrent
-                .completed_blocks
-                .count_range(span.begin as usize, span.end as usize);
-            if done == 1 { source } else { None }
-        });
-        if *slot != source {
-            *slot = None;
-        }
-    }
-}
+#[path = "piece_blame.rs"]
+mod piece_blame;
+pub(in crate::session) use piece_blame::{
+    PieceBlame, PieceSource, block_hashes, corrupt_source, record_block, sole,
+};
 
 pub(in crate::session) fn apply_webseed_blocks(
     task: WebseedTask,

@@ -4,7 +4,7 @@ use super::{WORK_CAPACITY, actor_fetch::HttpWork, actor_persist::SaveCompletion,
 use crate::disk::open_files::{LayoutCache, OpenFiles, OpenFilesDeltas};
 use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::session::cmd_torrent::{AddRequest, DiskWorker, MoveResult, MoveTicket, PreparedAdd};
-use crate::session::timers::{PieceBlame, PieceSource, WebseedState};
+use crate::session::timers::{PieceBlame, WebseedState};
 use crate::session::{EngineConfig, Reply, on_io::ReadyLayout};
 use crate::spawner::{DiskPool, DnsProcPool, ReactorTasks};
 use crate::stats::telemetry::ProcessTelemetry;
@@ -140,7 +140,7 @@ impl Work {
             upload_inflight: BTreeMap::new(),
             upload_read_tx,
             upload_read_rx,
-            piece_blame: BTreeMap::new(),
+            piece_blame: PieceBlame::default(),
             pending_pieces: BTreeMap::new(),
             dnd_synced: BTreeMap::new(),
             closing: false,
@@ -176,21 +176,10 @@ impl Work {
     pub(super) fn clear_peer_uploads(&mut self, peer: PeerConnectionId) {
         self.upload_inflight.remove(&peer);
         self.clear_peer_upload_queue(peer);
-        for source in self.piece_blame.values_mut() {
-            if *source == Some(PieceSource::Peer(peer)) {
-                *source = None;
-            }
-        }
-    }
-    pub(super) fn take_piece_blame(&mut self, id: TorrentId, p: u32) -> Option<PieceSource> {
-        self.piece_blame.remove(&(id, p)).flatten()
-    }
-    pub(super) fn clear_piece_blame(&mut self, id: TorrentId) {
-        self.piece_blame.retain(|&(t, _), _| t != id);
     }
     pub(super) fn release_torrent(&mut self, id: TorrentId) {
         self.close_torrent_files(id);
-        self.clear_piece_blame(id);
+        self.piece_blame.forget_torrent(id);
     }
     pub(super) fn close_torrent_files(&mut self, id: TorrentId) {
         let prev = self.fd_epoch;

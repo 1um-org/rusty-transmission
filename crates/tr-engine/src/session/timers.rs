@@ -212,7 +212,9 @@ mod webseed;
 #[path = "timers_webseed_apply.rs"]
 mod webseed_apply;
 pub use webseed::WebseedState;
-pub(super) use webseed_apply::{PieceBlame, PieceSource, apply_webseed_blocks, record_block};
+pub(super) use webseed_apply::{
+    PieceBlame, PieceSource, apply_webseed_blocks, block_hashes, corrupt_source, record_block, sole,
+};
 
 #[cfg(test)]
 mod tests {

@@ -9,41 +9,38 @@ use crate::session::actor::{Work, actor_verify::post::memleak_tests::Tmp};
 use crate::session::mediators::WebseedTask;
 use crate::session::scripts::CheckedPiece;
 use crate::session::timers::{
-    PieceSource::{Peer, Webseed},
-    record_block,
+    PieceSource::{self, Peer, Webseed},
+    record_block, sole,
 };
 use crate::torrent::{Torrent, TorrentId};
 use std::{
     collections::BTreeSet,
     error::Error,
+    net::{IpAddr, Ipv4Addr},
     time::{Duration, Instant},
 };
 use tr_codec::crypto::sha1_digest;
 
+const A: PieceSource = Peer(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)));
+const B: PieceSource = Peer(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 2)));
+const SEED: PieceSource = Webseed {
+    generation: 0,
+    index: 0,
+};
+
 #[test]
-fn disconnected_supplier_stays_unknown() -> TestResult {
+fn departed_supplier_stays_blamed() -> TestResult {
     let mut work = Work::new();
     let id = TorrentId(1);
     let mut torrent = Torrent::from_metainfo(id, sample_meta(2, 32_768, 32_768))?;
-    let (p1, p2) = (PeerConnectionId(1), PeerConnectionId(2));
-    for first in [
-        Peer(p1),
-        Webseed {
-            generation: 0,
-            index: 0,
-        },
-    ] {
-        torrent.completed_blocks.set(1, false);
-        torrent.completed_blocks.set(0, true);
+    for first in [A, SEED] {
         record_block(&mut work.piece_blame, &torrent, 0, Some(first));
-        work.clear_peer_uploads(p1);
-        assert_eq!(
-            work.piece_blame.get(&(id, 0)),
-            Some(&(first != Peer(p1)).then_some(first))
-        );
+        work.clear_peer_uploads(PeerConnectionId(1));
         torrent.completed_blocks.set(1, true);
-        record_block(&mut work.piece_blame, &torrent, 1, Some(Peer(p2)));
-        assert_eq!(work.take_piece_blame(id, 0), None);
+        record_block(&mut work.piece_blame, &torrent, 1, Some(B));
+        let sources = work.piece_blame.take(id, 0);
+        assert_eq!(sources, [Some(first), Some(B)]);
+        assert_eq!(sole(&sources), None);
     }
     Ok(())
 }
@@ -52,24 +49,27 @@ fn disconnected_supplier_stays_unknown() -> TestResult {
 fn only_full_supplier_is_blamed() -> TestResult {
     let mut work = Work::new();
     let id = TorrentId(1);
-    let peer = Peer(PeerConnectionId(1));
+    let torrent = Torrent::from_metainfo(id, sample_meta(2, 32_768, 32_768))?;
     for resumed in [false, true] {
-        let mut torrent = Torrent::from_metainfo(id, sample_meta(2, 32_768, 32_768))?;
-        torrent.completed_blocks.set(0, true);
         if !resumed {
-            record_block(&mut work.piece_blame, &torrent, 0, Some(peer));
+            record_block(&mut work.piece_blame, &torrent, 0, Some(A));
         }
-        torrent.completed_blocks.set(1, true);
-        record_block(&mut work.piece_blame, &torrent, 1, Some(peer));
-        assert_eq!(work.take_piece_blame(id, 0), (!resumed).then_some(peer));
+        record_block(&mut work.piece_blame, &torrent, 1, Some(A));
+        let sources = work.piece_blame.take(id, 0);
+        assert_eq!(sole(&sources), (!resumed).then_some(A));
     }
     Ok(())
 }
 
 /// A running two-piece torrent, one block per piece, with one webseed.
 fn webseed_actor() -> Result<(SessionActor, Tmp, TorrentId), Box<dyn Error>> {
+    webseed_actor_with(16384)
+}
+
+/// As [`webseed_actor`], with `piece_size` bytes in each of the two pieces.
+fn webseed_actor_with(piece_size: u32) -> Result<(SessionActor, Tmp, TorrentId), Box<dyn Error>> {
     let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "seed")?;
-    let mut meta = sample_meta(3, 32768, 16384);
+    let mut meta = sample_meta(3, 2 * u64::from(piece_size), piece_size);
     meta.webseeds.push("https://seed.example/file".into());
     let hash = meta.info_hash.ok_or("hash")?;
     meta.announce_list =
@@ -116,29 +116,26 @@ fn commit(actor: &mut SessionActor, id: TorrentId, piece: u32, passed: bool) {
         piece,
         passed,
         files: vec![],
+        block_hashes: vec![],
     });
 }
 
 #[test]
 fn shared_block_counts_for_both_pieces() -> TestResult {
-    let (id, a, b) = (
-        TorrentId(1),
-        Peer(PeerConnectionId(1)),
-        Peer(PeerConnectionId(2)),
-    );
+    let id = TorrentId(1);
     // Block 1 holds the end of piece 0 and the start of piece 1.
     for (suppliers, blamed) in [
-        ([a, a, a], [Some(a), Some(a)]),
-        ([a, a, b], [Some(a), None]),
-        ([a, b, b], [None, Some(b)]),
+        ([A, A, A], [Some(A), Some(A)]),
+        ([A, A, B], [Some(A), None]),
+        ([A, B, B], [None, Some(B)]),
     ] {
         let mut work = Work::new();
-        let mut torrent = Torrent::from_metainfo(id, sample_meta(2, 49_152, 24_576))?;
+        let torrent = Torrent::from_metainfo(id, sample_meta(2, 49_152, 24_576))?;
         for (block, source) in (0u32..).zip(suppliers) {
-            torrent.completed_blocks.set(block as usize, true);
             record_block(&mut work.piece_blame, &torrent, block, Some(source));
         }
-        assert_eq!([0, 1].map(|p| work.take_piece_blame(id, p)), blamed);
+        let got = [0, 1].map(|p| sole(&work.piece_blame.take(id, p)));
+        assert_eq!(got, blamed);
     }
     Ok(())
 }
@@ -240,6 +237,7 @@ async fn webseed_hash_backoff() -> TestResult {
             piece: 0,
             passed: sha1_digest(&data) == expected,
             files: vec![],
+            block_hashes: vec![],
         });
         assert!(actor.work.piece_blame.is_empty());
         let due = actor.network.discovery.announcer.tick(200_001);
@@ -261,3 +259,6 @@ async fn webseed_hash_backoff() -> TestResult {
     }
     Ok(())
 }
+
+#[path = "piece_blame_tests.rs"]
+mod blame_tests;

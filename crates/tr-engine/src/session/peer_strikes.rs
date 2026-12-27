@@ -19,7 +19,7 @@ pub(super) enum StrikeReason {
     Wire = 0,
     /// Bad metadata pieces or a metadata hash mismatch.
     Metadata = 1,
-    /// The peer supplied every block of a piece that failed its hash.
+    /// The peer sent bad data for a piece that failed its hash.
     PieceHash = 2,
 }
 

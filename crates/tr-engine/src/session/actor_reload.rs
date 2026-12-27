@@ -12,22 +12,17 @@ use crate::error::EngineError;
 use crate::net::bind::BindAddresses;
 use crate::net::ip_cache::{IpCache, IpQuery};
 use crate::session::init::load_blocklist;
-use crate::session::on_io::on_piece_failed;
-use crate::session::on_peer::PeerControl;
-use crate::session::scripts::CheckedPiece;
-use crate::session::timers::PieceSource;
 use crate::session::{EngineConfig, EngineEvent, Reply, settings};
-use crate::torrent::TorrentState;
-use crate::torrent::verify::apply_piece_result;
 
 use super::actor_commands::{invalid, object, respond};
 use super::actor_local::LocalCompletion;
-use super::actor_peer::torrent_changed;
 use super::{Completion, SessionActor, busy};
 
 #[path = "actor_reload_pin.rs"]
 mod actor_reload_pin;
 pub(super) use actor_reload_pin::{DialDone, DialState, ReloadPin, RemovedLog};
+#[path = "actor_piece_commit.rs"]
+mod actor_piece_commit;
 #[path = "actor_restore.rs"]
 mod actor_restore;
 pub(super) use actor_restore::prepare_done_hook;
@@ -185,76 +180,6 @@ impl SessionActor {
             .map_err(|e| invalid(&e.to_string()))?;
         self.publish(EngineEvent::SessionChanged);
         Ok(object([]))
-    }
-
-    pub(super) fn commit_piece(&mut self, checked: CheckedPiece) {
-        let culprit = self.work.take_piece_blame(checked.id, checked.piece);
-        let plans = &mut self.network.dial.want_plans;
-        super::actor_dial::clear_partial(plans, checked.id, checked.piece);
-        let now = self.inbox.seams.clock.now_unix();
-        let options = self.wire_options();
-        let ms = self.now_utp();
-        let state = &mut self.inbox.state;
-        let Some(entry) = state.torrents.torrents.get_mut(&checked.id).filter(|e| {
-            !e.flags.is_deleting && !matches!(e.torrent.state, TorrentState::Relocating(_))
-        }) else {
-            return;
-        };
-        let piece_bytes = u64::from(entry.torrent.blocks.piece_size_at(checked.piece));
-        let telemetry = self.network.manager.telemetry_mut();
-        telemetry.note_piece_hash(checked.passed, piece_bytes);
-        let ws = &mut self.work.webseeds;
-        ws.piece_checked(&entry.torrent, culprit, checked.passed);
-        if !checked.passed {
-            let _ = on_piece_failed(entry, checked.piece, now);
-            if matches!(culprit, Some(PieceSource::Webseed { .. })) {
-                return;
-            }
-            let ann = &mut self.network.discovery.announcer;
-            ann.corrupt(entry.torrent.info_hash, piece_bytes);
-            if let Some(PieceSource::Peer(peer)) = culprit {
-                self.strike_peer(peer, crate::session::peer_strikes::StrikeReason::PieceHash);
-            }
-            return;
-        }
-        apply_piece_result(&mut entry.torrent, checked.piece, true);
-        for &(file, stamp) in &checked.files {
-            crate::torrent::state::record_file_stamp(entry, file, stamp);
-            let mtimes = &mut entry.resume.mtimes;
-            mtimes.resize(mtimes.len().max(file + 1), 0);
-            if let Some(slot) = mtimes.get_mut(file) {
-                *slot = stamp.mtime;
-            }
-        }
-        entry.flags.mark_dirty(&mut entry.torrent);
-        entry.torrent.mark_changed(now);
-        let updated: Vec<_> = checked
-            .files
-            .iter()
-            .filter_map(|&(f, _)| {
-                crate::torrent::storage_loc::file_subpath(entry, f)
-                    .map(|p| (f, std::path::PathBuf::from(p)))
-            })
-            .collect();
-        let mut control = PeerControl {
-            manager: &mut self.network.manager,
-            bandwidth: &mut state.bandwidth,
-            pool: &mut state.blocks,
-        };
-        let book = &mut self.network.book;
-        let _ = book.broadcast_have(&mut control, checked.id, checked.piece, options, ms);
-        self.prune_utp_orphans();
-        if !updated.is_empty() {
-            self.work.close_torrent_files(checked.id);
-            if let Some(ready) = self.network.layouts.get_mut(&checked.id) {
-                for (f, p) in updated {
-                    if let Some(slot) = ready.paths.get_mut(f) {
-                        *slot = p;
-                    }
-                }
-            }
-        }
-        self.publish(torrent_changed(checked.id));
     }
 
     pub(super) fn refresh_global_ip(&mut self) {

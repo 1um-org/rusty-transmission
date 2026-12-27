@@ -148,7 +148,7 @@ impl SessionActor {
                 .then(|| PieceCheck::new(entry, pieces.clone(), rename))
                 .transpose();
             let (spec, check, complete_move) = match (spec, check, complete_move) {
-                (Ok(s), Ok(c), Ok(m)) => (s, c, m),
+                (Ok(s), Ok(c), Ok(m)) => (s, self.work.piece_blame.compare(id, c), m),
                 (Err(err), _, _) | (_, Err(err), _) | (_, _, Err(err)) => {
                     worker.close_torrent(id.0);
                     self.fail_wire_disk(id, Vec::new(), pieces, IoFault::Layout, &err);

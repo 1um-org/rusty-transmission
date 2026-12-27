@@ -126,7 +126,7 @@ impl SessionActor {
                 self.work.retry_moves.remove(&id_t);
                 self.network.mse_index.remove_for(u64::from(id));
                 self.work.close_torrent_files(id_t);
-                self.work.clear_piece_blame(id_t);
+                self.work.piece_blame.forget_torrent(id_t);
                 self.cancel_paused_verify(id_t);
             }
             EngineEvent::SessionChanged => {}
