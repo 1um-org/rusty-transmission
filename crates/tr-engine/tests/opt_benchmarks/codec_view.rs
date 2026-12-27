@@ -153,34 +153,26 @@ fn opt_r1_r3_r4_view_and_tracker_budgets() -> TestResult {
         ],
     };
     let t0 = StdInstant::now();
-    let p0 = torrent_get_page(
-        &req,
-        TorrentGetMode::Chunk {
-            offset: 0,
-            expected_revision: None,
-        },
-        1,
-        1_000,
-        &views,
-        &[],
-    )?;
+    let p0 = torrent_get_page(&req, TorrentGetMode::First, 1_000, &views, &[])?;
     let p1 = torrent_get_page(
         &req,
-        TorrentGetMode::Chunk {
-            offset: TORRENT_GET_CHUNK_SIZE,
-            expected_revision: Some(1),
-        },
-        1,
+        TorrentGetMode::Rows(
+            p0.rest
+                .iter()
+                .take(TORRENT_GET_CHUNK_SIZE)
+                .copied()
+                .collect(),
+        ),
         1_000,
         &views,
         &[],
     )?;
     assert!(
-        (p0.rows.len(), p1.rows.len(), p0.has_more)
-            == (TORRENT_GET_CHUNK_SIZE, TORRENT_GET_CHUNK_SIZE, true)
+        (p0.rows.len(), p1.rows.len(), p0.rest.is_empty())
+            == (TORRENT_GET_CHUNK_SIZE, TORRENT_GET_CHUNK_SIZE, false)
             && !p0.fields.is_empty()
             && p1.fields.is_empty()
-            && torrent_get_page(&req, TorrentGetMode::SyncSnapshot, 1, 1_000, &views, &[])?
+            && torrent_get_page(&req, TorrentGetMode::SyncSnapshot, 1_000, &views, &[])?
                 .rows
                 .len()
                 == 500

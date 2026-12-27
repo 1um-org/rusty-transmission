@@ -45,14 +45,6 @@ impl SessionActor {
         req: &TorrentGetReq,
         mode: TorrentGetMode,
     ) -> Result<TorrentGetPage, EngineError> {
-        if let TorrentGetMode::Chunk {
-            expected_revision: Some(exp),
-            ..
-        } = mode
-            && exp != self.revision
-        {
-            return Ok(TorrentGetPage::changed(self.revision));
-        }
         let fields: Vec<&str> = req
             .fields
             .iter()
@@ -78,12 +70,6 @@ impl SessionActor {
         let now = self.inbox.seams.clock.now_unix();
         let cutoff = now.saturating_sub(crate::view::RECENTLY_ACTIVE_SECONDS);
         let dir = self.inbox.config.config_dir.join("torrents");
-        let (offset, max_rows) = match mode {
-            TorrentGetMode::Chunk { offset, .. } => {
-                (offset, Some(crate::view::TORRENT_GET_CHUNK_SIZE))
-            }
-            TorrentGetMode::SyncSnapshot => (0, None),
-        };
         let torrents = &state.torrents.torrents;
         let ctx = RowCtx {
             fields: &fields,
@@ -93,18 +79,19 @@ impl SessionActor {
             limit_defaults,
             lazy,
         };
-        let (rows, has_more) = match &req.ids {
-            TorrentGetIds::All => self.project_rows(torrents.values(), ctx, offset, max_rows),
-            TorrentGetIds::RecentlyActive => self.project_rows(
+        let first = !matches!(mode, TorrentGetMode::Rows(_));
+        let mut entries: Box<dyn Iterator<Item = &TorrentEntry> + '_> = match (&mode, &req.ids) {
+            (TorrentGetMode::Rows(chunk), _) => {
+                Box::new(chunk.iter().filter_map(|id| torrents.get(id)))
+            }
+            (_, TorrentGetIds::All) => Box::new(torrents.values()),
+            (_, TorrentGetIds::RecentlyActive) => Box::new(
                 torrents
                     .values()
-                    .filter(|e| e.torrent.date_changed() > cutoff),
-                ctx,
-                offset,
-                max_rows,
+                    .filter(move |e| e.torrent.date_changed() > cutoff),
             ),
-            TorrentGetIds::Selected(ids) => {
-                let entries = ids.iter().flat_map(|id| match id {
+            (_, TorrentGetIds::Selected(ids)) => Box::new(ids.iter().flat_map(move |id| {
+                match id {
                     TorrentGetId::Id(n) => IdMatch::One(torrents.get(&TorrentId(u64::from(*n)))),
                     TorrentGetId::Hash(hash) => IdMatch::One(
                         state
@@ -117,24 +104,28 @@ impl SessionActor {
                             .values()
                             .filter(move |e| e.torrent.date_changed() > cutoff),
                     ),
-                });
-                self.project_rows(entries, ctx, offset, max_rows)
-            }
+                }
+            })),
         };
+        let limit = match mode {
+            TorrentGetMode::First => crate::view::TORRENT_GET_CHUNK_SIZE,
+            TorrentGetMode::Rows(_) | TorrentGetMode::SyncSnapshot => usize::MAX,
+        };
+        let rows = self.project_rows(entries.by_ref().take(limit), ctx);
+        let rest = entries.map(|e| e.torrent.id).collect();
         Ok(TorrentGetPage {
-            view_revision: self.revision,
-            fields: if offset == 0 {
+            fields: if first {
                 fields.into_iter().map(str::to_owned).collect()
             } else {
                 Vec::new()
             },
             rows,
-            removed: if offset == 0 && req.ids == TorrentGetIds::RecentlyActive {
+            removed: if first && req.ids == TorrentGetIds::RecentlyActive {
                 self.removed.since(cutoff)
             } else {
                 Vec::new()
             },
-            has_more,
+            rest,
         })
     }
 

@@ -113,7 +113,6 @@ fn recently_active_row_selection_and_bare_string_removals_match_upstream() -> Te
         .accept(torrent_get_page(
             &request,
             cursor.mode(),
-            7,
             200,
             &snapshots,
             &removals,
@@ -139,7 +138,6 @@ fn recently_active_row_selection_and_bare_string_removals_match_upstream() -> Te
         .accept(torrent_get_page(
             &request,
             cursor.mode(),
-            7,
             200,
             &snapshots,
             &removals,
@@ -156,14 +154,14 @@ fn recently_active_row_selection_and_bare_string_removals_match_upstream() -> Te
 
     request.fields.clear();
     assert!(
-        matches!(torrent_get_page(&request, cursor.mode(), 7, 200, &snapshots, &removals),
+        matches!(torrent_get_page(&request, cursor.mode(), 200, &snapshots, &removals),
         Err(tr_codec::CodecError::Invalid(message)) if message == "no fields specified")
     );
     Ok(())
 }
 
 #[test]
-fn cursor_retries_two_conflicts_then_returns_one_consistent_snapshot() -> TestResult {
+fn cursor_pages_one_selection_by_id() -> TestResult {
     let entries = (1..=65)
         .map(|id| fixture(id, 190))
         .collect::<TestResult<Vec<_>>>()?;
@@ -174,56 +172,19 @@ fn cursor_retries_two_conflicts_then_returns_one_consistent_snapshot() -> TestRe
         format: TorrentGetFormat::Table,
     };
     let mut cursor = ViewCursor::new(&request);
-    for revision in [10, 11] {
-        let page = torrent_get_page(
-            &request,
-            cursor.mode(),
-            revision,
-            200,
-            &snapshots,
-            &[(90, 170)],
-        )?;
-        assert_eq!(page.rows.len(), 32);
-        assert!(page.has_more);
-        assert!(cursor.accept(page)?.is_none());
-        assert_eq!(
-            cursor.mode(),
-            TorrentGetMode::Chunk {
-                offset: 32,
-                expected_revision: Some(revision)
-            }
-        );
-        let changed =
-            torrent_get_page(&request, cursor.mode(), revision + 1, 200, &snapshots, &[])?;
-        assert!(changed.rows.is_empty());
-        assert!(cursor.accept(changed)?.is_none());
+    assert_eq!(cursor.mode(), TorrentGetMode::First);
+    let page = torrent_get_page(&request, cursor.mode(), 200, &snapshots, &[(90, 170)])?;
+    assert_eq!((page.rows.len(), page.rest.len()), (32, 33));
+    assert!(cursor.accept(page)?.is_none());
+    let mut result = None;
+    for want in [32, 1] {
+        let page = torrent_get_page(&request, cursor.mode(), 200, &snapshots, &[(91, 170)])?;
+        assert_eq!(page.rows.len(), want);
+        assert!(page.fields.is_empty() && page.removed.is_empty());
+        result = cursor.accept(page)?;
     }
-    assert_eq!(cursor.attempt(), 3);
-    assert_eq!(cursor.mode(), TorrentGetMode::SyncSnapshot);
-    let latest = snapshots
-        .get(..65)
-        .ok_or_else(|| io::Error::other("missing final snapshots"))?;
-    let page = torrent_get_page(&request, cursor.mode(), 13, 200, latest, &[(91, 170)])?;
-    assert_eq!(page.rows.len(), 65);
-    assert!(!page.has_more);
-    let result = cursor
-        .accept(page)?
-        .ok_or_else(|| io::Error::other("sync snapshot failed"))?;
-    assert_eq!(result.removed, Some(vec![91]));
-    let rows = result
-        .torrents
-        .as_array()
-        .ok_or_else(|| io::Error::other("expected table rows"))?;
-    let (header, rows) = rows
-        .split_first()
-        .ok_or_else(|| io::Error::other("missing table header"))?;
-    assert_eq!(header, &Value::Array(vec!["id".into(), "name".into()]));
-    for (id, row) in (1..=65).zip(rows) {
-        assert_eq!(
-            row,
-            &Value::Array(vec![id.into(), format!("fixture-{id}").into()])
-        );
-    }
-    assert_eq!(rows.len(), 65);
+    let result = result.ok_or_else(|| io::Error::other("incomplete result"))?;
+    assert_eq!(result.removed, Some(vec![90]));
+    assert_eq!(result.torrents.as_array().map(Vec::len), Some(66));
     Ok(())
 }

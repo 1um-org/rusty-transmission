@@ -106,14 +106,7 @@ fn full_torrent_object_and_table_have_all_eighty_aligned_fields() -> TestResult 
         ..TorrentGetReq::default()
     };
     request.fields.push("unrecognized_field".into());
-    let page = torrent_get_page(
-        &request,
-        TorrentGetMode::SyncSnapshot,
-        1,
-        200,
-        &snapshots,
-        &[],
-    )?;
+    let page = torrent_get_page(&request, TorrentGetMode::SyncSnapshot, 200, &snapshots, &[])?;
     let row = page
         .rows
         .first()
@@ -192,7 +185,6 @@ fn full_torrent_object_and_table_have_all_eighty_aligned_fields() -> TestResult 
         .accept(torrent_get_page(
             &request,
             cursor.mode(),
-            1,
             200,
             &snapshots,
             &[],
@@ -237,11 +229,10 @@ fn incomplete_metadata_uses_numeric_sentinels_and_local_errors_take_precedence()
         fields: fields.into_iter().map(str::to_owned).collect(),
         ..TorrentGetReq::default()
     };
-    let project = |snapshot: crate::view::torrent_scalars::TorrentView<'_>, revision| {
+    let project = |snapshot: crate::view::torrent_scalars::TorrentView<'_>| {
         torrent_get_page(
             &request,
             TorrentGetMode::SyncSnapshot,
-            revision,
             200,
             &[snapshot],
             &[],
@@ -249,7 +240,7 @@ fn incomplete_metadata_uses_numeric_sentinels_and_local_errors_take_precedence()
     };
     let mut snapshot = view(&entry);
     snapshot.metrics.error = TrackerError::Error("tracker failed");
-    let page = project(snapshot, 1)?;
+    let page = project(snapshot)?;
     let row = page.rows.first().ok_or("missing magnet row")?;
     assert_eq!(row.get("upload_ratio"), Some(&(-1).into()));
     assert_eq!(row.get("error"), Some(&2.into()));
@@ -260,7 +251,7 @@ fn incomplete_metadata_uses_numeric_sentinels_and_local_errors_take_precedence()
     entry.flags.local_error = Some("disk failed".into());
     let mut snapshot = view(&entry);
     snapshot.metrics.error = TrackerError::Warning("tracker warning");
-    let page = project(snapshot, 2)?;
+    let page = project(snapshot)?;
     let row = page.rows.first().ok_or("missing magnet row")?;
     assert_eq!(row.get("upload_ratio"), Some(&(-2).into()));
     assert_eq!(row.get("error"), Some(&3.into()));
@@ -291,7 +282,7 @@ fn backup_tracker_zeroes_last_scrape_start_time() -> TestResult {
         fields: vec!["tracker_stats".into()],
         ..TorrentGetReq::default()
     };
-    let page = torrent_get_page(&req, TorrentGetMode::SyncSnapshot, 1, 200, &[snapshot], &[])?;
+    let page = torrent_get_page(&req, TorrentGetMode::SyncSnapshot, 200, &[snapshot], &[])?;
     let row = page.rows.first().ok_or("missing row")?;
     let val = row.pointer("/tracker_stats/0/last_scrape_start_time");
     assert_eq!(val, Some(&0.into()));

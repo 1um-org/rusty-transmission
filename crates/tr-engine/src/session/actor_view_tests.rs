@@ -23,7 +23,9 @@ use crate::session::init::StartupState;
 use crate::session::{EngineConfig, EngineEvent, EngineInbox};
 use crate::torrent::lifecycle::AddTorrentParams;
 use crate::torrent::{Torrent, TorrentId};
-use crate::view::{TorrentGetFormat, TorrentGetId, TorrentGetIds, TorrentGetMode, TorrentGetReq};
+use crate::view::{
+    TorrentGetFormat, TorrentGetId, TorrentGetIds, TorrentGetMode, TorrentGetReq, ViewCursor,
+};
 
 use super::actor_view_row::missing_bytes;
 
@@ -146,13 +148,6 @@ fn req(ids: TorrentGetIds) -> TorrentGetReq {
     }
 }
 
-fn chunk(offset: usize) -> TorrentGetMode {
-    TorrentGetMode::Chunk {
-        offset,
-        expected_revision: None,
-    }
-}
-
 #[tokio::test(flavor = "current_thread")]
 async fn chunk_mode_pages_at_most_32_and_limits_removed_to_first_page() -> TestResult {
     let clock = ManualClock::new(200_000_000);
@@ -163,15 +158,19 @@ async fn chunk_mode_pages_at_most_32_and_limits_removed_to_first_page() -> TestR
     }
     actor.removed.push(900, now);
     let all = req(TorrentGetIds::All);
-    let first = actor.torrent_get(&all, chunk(0))?;
-    assert_eq!((first.rows.len(), first.has_more), (32, true));
+    let first = actor.torrent_get(&all, TorrentGetMode::First)?;
+    assert_eq!((first.rows.len(), first.rest.len()), (32, 8));
     assert!(!first.fields.is_empty());
-    let second = actor.torrent_get(&all, chunk(32))?;
-    assert_eq!((second.rows.len(), second.has_more), (8, false));
+    let second = actor.torrent_get(&all, TorrentGetMode::Rows(first.rest.clone()))?;
+    assert_eq!((second.rows.len(), second.rest.len()), (8, 0));
     assert!(second.fields.is_empty() && second.removed.is_empty());
     let recent = req(TorrentGetIds::RecentlyActive);
-    assert_eq!(actor.torrent_get(&recent, chunk(0))?.removed, vec![900]);
-    assert!(actor.torrent_get(&recent, chunk(32))?.removed.is_empty());
+    assert_eq!(
+        actor.torrent_get(&recent, TorrentGetMode::First)?.removed,
+        vec![900]
+    );
+    let later = TorrentGetMode::Rows(first.rest.clone());
+    assert!(actor.torrent_get(&recent, later)?.removed.is_empty());
     let snap = actor.torrent_get(&recent, TorrentGetMode::SyncSnapshot)?;
     assert_eq!(snap.removed, vec![900]);
     let all = actor.torrent_get(&all, TorrentGetMode::SyncSnapshot)?;
@@ -181,7 +180,10 @@ async fn chunk_mode_pages_at_most_32_and_limits_removed_to_first_page() -> TestR
         TorrentGetId::Id(1),
         TorrentGetId::Id(1),
     ]));
-    assert_eq!(actor.torrent_get(&dup, chunk(0))?.rows.len(), 2);
+    assert_eq!(
+        actor.torrent_get(&dup, TorrentGetMode::First)?.rows.len(),
+        2
+    );
     assert_eq!(
         actor
             .torrent_get(&dup, TorrentGetMode::SyncSnapshot)?
@@ -189,6 +191,35 @@ async fn chunk_mode_pages_at_most_32_and_limits_removed_to_first_page() -> TestR
             .len(),
         2
     );
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn chunked_get_completes_despite_view_changes_between_pages() -> TestResult {
+    let clock = ManualClock::new(200_000_000);
+    let (mut actor, _dir) = actor(&clock)?;
+    let now = clock.now_millis() / 1000;
+    for tag in 1..=100 {
+        add(&mut actor, tag, &[100], now)?;
+    }
+    let all = req(TorrentGetIds::All);
+    let mut cursor = ViewCursor::new(&all);
+    let mut commands = 0;
+    let result = loop {
+        let page = actor.torrent_get(&all, cursor.mode())?;
+        commands += 1;
+        if let Some(result) = cursor.accept(page)? {
+            break result;
+        }
+        actor.touch_view();
+        if commands == 1 {
+            add(&mut actor, 101, &[100], now)?;
+            let _ = actor.inbox.state.torrents.remove(TorrentId(50), false, now);
+        }
+    };
+    assert_eq!(commands, 4);
+    // Header plus the 100 selected torrents, less the one removed before its chunk.
+    assert_eq!(result.torrents.as_array().map(Vec::len), Some(100));
     Ok(())
 }
 

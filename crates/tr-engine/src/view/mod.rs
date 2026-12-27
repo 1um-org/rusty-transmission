@@ -7,14 +7,17 @@ pub mod torrent_scalars;
 #[cfg(test)]
 mod view_tests;
 
+use std::collections::VecDeque;
+
 use tr_codec::json::Value;
 use tr_codec::rpc_types::is_torrent_get_field;
 use tr_codec::{CodecError, InfoHash};
 
+use crate::torrent::TorrentId;
+
 use torrent_scalars::TorrentView;
 
 pub const TORRENT_GET_CHUNK_SIZE: usize = 32;
-pub const TORRENT_GET_MAX_ATTEMPTS: u8 = 3;
 pub const RECENTLY_ACTIVE_SECONDS: i64 = 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,41 +55,30 @@ pub struct TorrentGetResult {
     pub removed: Option<Vec<u32>>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TorrentGetMode {
-    Chunk {
-        offset: usize,
-        expected_revision: Option<u64>,
-    },
+    /// Select the matching torrents once and project the first chunk.
+    First,
+    /// Project a later chunk of the IDs selected by `First`.
+    Rows(Vec<TorrentId>),
+    /// Every row in one command.
     SyncSnapshot,
 }
 
-/// A chunk has at most 32 rows. The first page supplies the filtered table columns and removals.
+/// A chunk has at most 32 rows. The first page supplies the table columns, removals and the
+/// IDs still to be projected.
 pub struct TorrentGetPage {
-    pub view_revision: u64,
     pub fields: Vec<String>,
     pub rows: Vec<Value>,
     pub removed: Vec<u32>,
-    pub has_more: bool,
+    pub rest: Vec<TorrentId>,
 }
 
-impl TorrentGetPage {
-    /// A revision mismatch can be returned before projecting any rows.
-    pub fn changed(view_revision: u64) -> Self {
-        Self {
-            view_revision,
-            fields: Vec::new(),
-            rows: Vec::new(),
-            removed: Vec::new(),
-            has_more: false,
-        }
-    }
-}
-
+/// Pages through one selection. Later changes never restart it: rows are current as of their
+/// chunk, removed torrents drop out and new ones wait for the next request.
 pub struct ViewCursor {
-    attempt: u8,
-    revision: Option<u64>,
-    offset: usize,
+    started: bool,
+    pending: VecDeque<TorrentId>,
     rows: Vec<Value>,
     removed: Option<Vec<u32>>,
     format: TorrentGetFormat,
@@ -96,9 +88,8 @@ pub struct ViewCursor {
 impl ViewCursor {
     pub fn new(req: &TorrentGetReq) -> Self {
         Self {
-            attempt: 1,
-            revision: None,
-            offset: 0,
+            started: false,
+            pending: VecDeque::new(),
             rows: Vec::new(),
             removed: None,
             format: req.format,
@@ -106,47 +97,27 @@ impl ViewCursor {
         }
     }
 
-    pub const fn attempt(&self) -> u8 {
-        self.attempt
-    }
-
-    pub const fn mode(&self) -> TorrentGetMode {
-        if self.attempt == TORRENT_GET_MAX_ATTEMPTS {
-            TorrentGetMode::SyncSnapshot
+    pub fn mode(&self) -> TorrentGetMode {
+        if self.started {
+            let chunk = self.pending.iter().take(TORRENT_GET_CHUNK_SIZE);
+            TorrentGetMode::Rows(chunk.copied().collect())
         } else {
-            TorrentGetMode::Chunk {
-                offset: self.offset,
-                expected_revision: self.revision,
-            }
+            TorrentGetMode::First
         }
     }
 
     pub fn accept(&mut self, page: TorrentGetPage) -> Result<Option<TorrentGetResult>, CodecError> {
-        let chunked = matches!(self.mode(), TorrentGetMode::Chunk { .. });
-        if chunked
-            && self
-                .revision
-                .is_some_and(|expected| expected != page.view_revision)
-        {
-            self.attempt += 1;
-            self.revision = None;
-            self.offset = 0;
-            self.rows.clear();
-            self.removed = None;
-            return Ok(None);
-        }
-        if chunked && page.rows.len() > TORRENT_GET_CHUNK_SIZE {
+        if page.rows.len() > TORRENT_GET_CHUNK_SIZE {
             return Err(CodecError::Invalid(
                 "torrent view chunk exceeds its row limit".into(),
             ));
         }
-        if page.has_more && (!chunked || page.rows.is_empty()) {
-            return Err(CodecError::Invalid(
-                "torrent view page cannot advance".into(),
-            ));
-        }
-        if self.revision.is_none() {
-            self.revision = Some(page.view_revision);
+        if self.started {
+            let done = self.pending.len().min(TORRENT_GET_CHUNK_SIZE);
+            self.pending.drain(..done);
+        } else {
+            self.started = true;
+            self.pending = page.rest.into();
             if self.recently_active {
                 self.removed = Some(page.removed);
             }
@@ -156,9 +127,8 @@ impl ViewCursor {
                 ));
             }
         }
-        self.offset += page.rows.len();
         self.rows.extend(page.rows);
-        if page.has_more {
+        if !self.pending.is_empty() {
             return Ok(None);
         }
         Ok(Some(TorrentGetResult {
@@ -172,23 +142,10 @@ impl ViewCursor {
 pub fn torrent_get_page(
     request: &TorrentGetReq,
     mode: TorrentGetMode,
-    revision: u64,
     now: i64,
     torrents: &[TorrentView<'_>],
     removals: &[(u32, i64)],
 ) -> Result<TorrentGetPage, CodecError> {
-    let (offset, limit) = match mode {
-        TorrentGetMode::Chunk {
-            offset,
-            expected_revision,
-        } => {
-            if expected_revision.is_some_and(|expected| expected != revision) {
-                return Ok(TorrentGetPage::changed(revision));
-            }
-            (offset, TORRENT_GET_CHUNK_SIZE)
-        }
-        TorrentGetMode::SyncSnapshot => (0, usize::MAX),
-    };
     let fields: Vec<_> = request
         .fields
         .iter()
@@ -222,15 +179,27 @@ pub fn torrent_get_page(
             }
         }
     }
-    let has_more = selected.len().saturating_sub(offset) > limit;
+    let first = !matches!(mode, TorrentGetMode::Rows(_));
+    let limit = match mode {
+        TorrentGetMode::First => TORRENT_GET_CHUNK_SIZE,
+        TorrentGetMode::Rows(ids) => {
+            selected = ids
+                .iter()
+                .filter_map(|&id| torrents.iter().find(|view| view.entry.torrent.id == id))
+                .collect();
+            usize::MAX
+        }
+        TorrentGetMode::SyncSnapshot => usize::MAX,
+    };
+    let rest = selected.iter().skip(limit);
+    let rest = rest.map(|view| view.entry.torrent.id).collect();
     let rows = selected
         .into_iter()
-        .skip(offset)
         .take(limit)
         .map(|view| view.project(&fields, request.format, now))
         .collect();
     let mut removed = Vec::new();
-    if offset == 0 && request.ids == TorrentGetIds::RecentlyActive {
+    if first && request.ids == TorrentGetIds::RecentlyActive {
         removed.extend(
             removals
                 .iter()
@@ -241,15 +210,14 @@ pub fn torrent_get_page(
         removed.dedup();
     }
     Ok(TorrentGetPage {
-        view_revision: revision,
-        fields: if offset == 0 {
+        fields: if first {
             fields.into_iter().map(str::to_owned).collect()
         } else {
             Vec::new()
         },
         rows,
         removed,
-        has_more,
+        rest,
     })
 }
 

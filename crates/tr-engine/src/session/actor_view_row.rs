@@ -43,20 +43,11 @@ impl SessionActor {
         &'a self,
         entries: impl Iterator<Item = &'a TorrentEntry>,
         ctx: RowCtx<'_, '_>,
-        offset: usize,
-        max_rows: Option<usize>,
-    ) -> (Vec<Value>, bool) {
-        let take_cap = max_rows.map_or(usize::MAX, |n| n.saturating_add(1));
-        let cap = max_rows.unwrap_or_else(|| entries.size_hint().0);
-        let mut rows = Vec::with_capacity(cap);
-        let mut has_more = false;
+    ) -> Vec<Value> {
+        let mut rows = Vec::with_capacity(entries.size_hint().0);
         let mut scratch = Scratch::default();
         let mut peers = Vec::new();
-        for entry in entries.skip(offset).take(take_cap) {
-            if max_rows.is_some_and(|n| rows.len() >= n) {
-                has_more = true;
-                break;
-            }
+        for entry in entries {
             if ctx.lazy.needs_scratch() {
                 self.fill_scratch(entry, ctx.lazy, &mut scratch);
                 if ctx.lazy.peers {
@@ -72,7 +63,7 @@ impl SessionActor {
             );
             rows.push(view.project(ctx.fields, ctx.format, ctx.now));
         }
-        (rows, has_more)
+        rows
     }
 
     pub(super) fn torrent_view<'a>(

@@ -57,7 +57,7 @@ fn project(entry: &TorrentEntry) -> Result<(Got, Duration), Box<dyn std::error::
         format: TorrentGetFormat::Object,
     };
     let start = Instant::now();
-    let page = torrent_get_page(&req, TorrentGetMode::SyncSnapshot, 1, 1_000, &views, &[])?;
+    let page = torrent_get_page(&req, TorrentGetMode::SyncSnapshot, 1_000, &views, &[])?;
     let elapsed = start.elapsed();
     let row = page.rows.first().ok_or("no row")?;
     let num = |key: &str| row.get(key).and_then(Value::as_u64).ok_or("missing field");
