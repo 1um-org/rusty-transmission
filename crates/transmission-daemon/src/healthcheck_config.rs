@@ -109,7 +109,12 @@ mod parity_tests {
 
     #[test]
     fn healthcheck_and_daemon_settings_parity() -> Result<(), Box<dyn std::error::Error>> {
-        type Row<'a> = (&'a str, Option<&'a str>, &'a [(&'a str, &'a str)], &'a [&'a str]);
+        type Row<'a> = (
+            &'a str,
+            Option<&'a str>,
+            &'a [(&'a str, &'a str)],
+            &'a [&'a str],
+        );
         let rows: &[Row<'_>] = &[
             ("defaults", None, &[], &[]),
             (

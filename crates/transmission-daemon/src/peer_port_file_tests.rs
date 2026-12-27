@@ -94,9 +94,11 @@ fn port_symlink_to_regular_file_is_read() -> TestResult {
 fn startup_file_overrides_env_and_persisted_settings() -> TestResult {
     let dir = TempDir::new("startup")?;
     fs::write(dir.0.join("settings.json"), br#"{"peer-port": 40000}"#)?;
-    let file = dir.port_file();
+    // A path may contain the port's digits without exposing the configured value.
+    let file = dir.0.join("forwarded_port-41000");
     fs::write(&file, "51820\n")?;
     let path = file.to_string_lossy().into_owned();
+    let warning_prefix = format!("{ENV} {path} ");
     let lock = acquire_config_lock(&dir.0)?;
     let peer_port = |entries: &[(&str, &str)]| -> Result<(Option<Value>, Vec<String>), Box<dyn std::error::Error>> {
         let loaded = config_load(&dir.0, &lock, &Cli::default(), &env(entries))?;
@@ -114,8 +116,10 @@ fn startup_file_overrides_env_and_persisted_settings() -> TestResult {
         assert_eq!(warnings.len(), 1, "{content:?}");
         assert!(
             warnings
-                .iter()
-                .all(|w| w.contains(ENV) && !w.contains("41000"))
+                .first()
+                .and_then(|warning| warning.strip_prefix(warning_prefix.as_str()))
+                .is_some_and(|message| !message.contains("41000")),
+            "{warnings:?}"
         );
     }
     fs::remove_file(&file)?;
