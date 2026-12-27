@@ -111,7 +111,7 @@ must keep **Section 1 (Basic Common Usage)** green end-to-end — basic usage is
   files; transient unreadable `.resume` is never overwritten with a blank one; `stats.json`, `queue.json`,
   `bandwidth-groups.json`, `dht.dat` round-trip.
 
-### 1.8 Telemetry Export (Schema v1, Zero-PII, Zero `/config` Writes)
+### 1.8 Telemetry Export (Schema v2, Zero-PII, Zero `/config` Writes)
 - **CLI export:** `docker exec <container> transmission-daemon --telemetry > telemetry-$(date +%F).json` prints one
   pure JSON document on stdout (exit `0`) over TCP or `unix:` RPC; `TR_AUTH` supplies credentials when
   `rpc-authentication-required` is set. It reads `settings.json` (or the XDG user-dir config) read-only via `cli_settings.rs` and performs zero writes
@@ -122,27 +122,35 @@ must keep **Section 1 (Basic Common Usage)** green end-to-end — basic usage is
   carries `Cache-Control: no-store`. Over TCP the Host whitelist is enforced on telemetry **even when Basic Auth
   succeeds** (`421`), unlike `POST rpc` where valid Basic Auth skips it (upstream parity); Unix sockets bypass
   TCP Host/IP checks as for RPC.
-- **Schema v1:** `meta.schema_version == 1` with `meta`, `process`, `reactor_disk`, `transport`, `swarm`, `discovery`,
+- **Schema v2:** `meta.schema_version == 2` with `meta`, `process`, `reactor_disk`, `transport`, `swarm`, `discovery`,
   `network_privacy`, and `rpc` sections; every leaf is a `u64`, an array of `u64`, or `meta.{privacy_profile,
   build_commit}`. No torrent names, info-hashes, paths, peer addresses, or credentials are exported.
-- **Tier 1+2 telemetry coverage (within frozen Schema v1):**
+- **Telemetry coverage (within frozen Schema v2):**
   - `meta`: `build_commit` (`"unknown"` or `7..=12` lowercase ASCII hex from compile-time `TR_GIT_COMMIT`),
-    `boot_unix_s` (fixed once at boot), `uptime_s`, `captured_unix_s`, `torrents_*`, and 7 live config scalars
+    `boot_unix_s` (fixed once at boot), `uptime_s`, `captured_unix_s`, `torrents_*` (`stalled` is the idle share of
+    `downloading`), and 7 live config scalars
     (`cfg_peer_limit_global`, `cfg_peer_limit_per_torrent`, `cfg_cache_size_mib`, `cfg_upload_slots_per_torrent`,
     `cfg_encryption_mode` [`0=clear`, `1=preferred`, `2=required`], `cfg_utp_enabled`, `cfg_dht_enabled`).
   - `process`: `/proc/self/status` single-pass `rss_anon_kib_{now,peak}` (`RssAnon`), `rss_file_kib_now` (`RssFile`),
     `vm_hwm_kib` (`VmHWM`), `vm_swap_kib_now` (`VmSwap`), and `ctxt_switches_{voluntary,nonvoluntary}`; capped
-    `/proc/self/io` `io_{read,write}_bytes` (`0` off Linux or on `EACCES`); 48-hour min/max RSS rings.
+    `/proc/self/io` `io_{read,write}_bytes` (`0` when unreadable; `io_read_errno` says why, and `logical_disk_*` stays
+    valid); `task_ctxt_switches_*` (sum over live threads, so not monotonic) and `clk_tck` for `cpu_*_ticks`;
+    `prev_exit_reason` (`1` = `netns_rejoin`); 48-hour min/max RSS rings.
   - `reactor_disk`: `reactor_busy_ms` (active `select!`-arm wall time), `block_cache_bytes_{now,peak}`,
-    `block_cache_{hits,misses,evictions}`, and `block_pool_spare_bytes`.
+    `block_cache_{hits,misses,evictions}`, `block_pool_spare_bytes`, `disk_pool_throttled_us`, peer batch steps
+    `peer_{wire,refill,flush}_us` with `peer_batch_budget_hits`, engine command `command_{queue,exec}_us` (and
+    `_max_us`), and `verify_completed_no_data` (part of `verify_completed`).
   - `transport`: live `peers_{tcp,utp}_now` (`peers_now == peers_tcp_now + peers_utp_now`),
-    `utp_inflight_bytes_{now,peak}`, outbound `dials_{tcp,utp}_{ok,err,timeout}`, and `peer_disconnects_by_reason[8]`.
+    `utp_buffered_bytes_{now,peak}` (receive and send queues), outbound `dials_{tcp,utp}_{ok,err,timeout}`, and `peer_disconnects_by_reason[8]`.
   - `swarm`: `upload_queue_depth_{now,peak}`, `upload_credit_capped`, `upload_blocks_served`, `unchoked_peers_now`,
-    `block_requests_{sent,cancelled,timed_out}`, and `peer_snubs`.
+    `block_requests_{sent,cancelled,timed_out}`, `peer_snubs`, and `metadata_{serves,serve_bytes,rejects}`.
 - **Array indices:**
   - `process.rss_kib_48h_{min,max}[48]`: 48-hour min/max RSS rings at slot `(unix_s / 3600) % 48` (current slot from
     `meta.captured_unix_s`; stale slots cleared on hour advance, zero-min and clock-regression guarded).
-  - `reactor_disk.disk_jobs_by_kind[6]`: `Read`, `Verify`, `DurableWrite`, `Io`; slots 4-5 reserved (`0`).
+  - `reactor_disk.disk_jobs_by_kind[8]`: `Read` (other), `Verify`, `DurableWrite` (writes and fsync), `Io`,
+    `Upload`, `Metadata`, `Layout`, `Sample`.
+  - `reactor_disk.disk_{wait,run}_ms_by_kind[48]`: six latency buckets for each of those kinds, kind-major.
+  - `swarm.{corrupt_bytes,piece_hash_fail}_by_source[3]`: `peer`, `webseed`, `mixed or unattributed`.
   - `reactor_disk.io_faults_by_kind[4]`: `Read`, `Write`, `Verify`, `Layout`.
   - `*_ms_buckets[6]`: `<=1ms`, `<=5ms`, `<=25ms`, `<=100ms`, `<=500ms`, `>500ms`.
   - `transport.peer_disconnects_by_reason[8]`: `0=idle_timeout`, `1=remote_eof`, `2=io_error`, `3=protocol_error`,

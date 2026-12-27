@@ -151,7 +151,7 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
 - A finished move is saved at once, or within 1 s when a save is running. Between the end of the move and that save a crash still boots from the old folder.
 - A move is refused when a destination is one of its own files (nested folders, aliased paths). Recovery removes an old source only if its `ctime` is before the journal's last write; anything else is kept with a warning.
 - Removing a torrent fails only while boot could still load it; a later resume deletion or folder sync failure is a warning.
-- Piece blame names a peer or a webseed only if it supplied every block; otherwise nobody is blamed. A webseed that alone served a bad piece pauses, and only a good piece resets its backoff.
+- Piece blame names a peer or a webseed that supplied every block; mixed pieces are blamed by block diff on the good refetch. A webseed that alone served a bad piece pauses, and only a good piece resets its backoff.
 - A cached layout moves into its disk job and back, so another torrent's failure cannot drop it. Webseeds use the shared DNS cache.
 - Not changed: BEP-15 UDP connect retransmit (the live timeout counts by phase were not readable) and the uTP MTU probe resend (no live evidence).
 
@@ -161,3 +161,12 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
   without waiting for a slot and takes none until it moves data. Upstream 4.1.4 resets every idle timer at start,
   so dead downloads fill the slots for `queue_stalled_minutes` and healthy ones show as queued. Upstream ignores
   the extra key. A manual pause clears it. The first restart after the upgrade behaves as before.
+
+## Audit wave 1: bounded serving and telemetry schema v2 (2026-12-27)
+
+- `ut_metadata` is served from an LRU of info dictionaries (8 entries, 8 MiB). At most 2 reads run at once; 64 requests may wait for them, 8 per peer. Rate limits: 32/s (burst 64) per peer, 128/s (burst 256) in total. Anything over is rejected.
+- A peer batch and its follow-ups each get 5 ms of wall time. Unread events stay queued; unrun follow-ups are taken in turn by the next batch or timer.
+- Queued uploads start before a queued verify, at most 8 in a row.
+- `schema_version` 2: `utp_inflight_bytes_*` renamed `utp_buffered_bytes_*`, `disk_jobs_by_kind` grew to 8 (old indices kept), new keys added. Any further shape change bumps it.
+- A `netns_rejoin` exit leaves `last-exit-reason` in the config folder; the next boot reports it once and removes it.
+

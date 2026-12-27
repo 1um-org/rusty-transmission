@@ -233,5 +233,8 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
 }
 
 #[cfg(test)]
+#[path = "telemetry_schema_tests.rs"]
+mod schema_tests;
+#[cfg(test)]
 #[path = "json_tests.rs"]
 mod tests;

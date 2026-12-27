@@ -123,8 +123,9 @@ fn parse_limits(text: &str) -> u64 {
 fn parse_auxv_clk_tck(auxv: &[u8]) -> u64 {
     const AT_CLKTCK: usize = 17;
     let (words, _) = auxv.as_chunks::<{ size_of::<usize>() }>();
-    let mut pairs = words.chunks_exact(2);
+    let (pairs, _) = words.as_chunks::<2>();
     pairs
+        .iter()
         .find_map(|pair| match pair {
             [key, value] if usize::from_ne_bytes(*key) == AT_CLKTCK => {
                 Some(usize::from_ne_bytes(*value) as u64)

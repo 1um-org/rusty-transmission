@@ -15,7 +15,7 @@ use crate::session::actor::{Completion, SessionActor, accepts_wire};
 use crate::session::on_io::{MetadataServeDone, can_serve_metadata, read_info_dict};
 use crate::torrent::TorrentId;
 
-use super::super::actor_metadata::MetadataDiskDone;
+use crate::session::actor::actor_metadata::MetadataDiskDone;
 
 const CACHE_ENTRIES: usize = 8;
 const CACHE_BYTES: usize = 8 << 20;

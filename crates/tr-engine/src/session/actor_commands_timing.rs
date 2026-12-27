@@ -2,8 +2,8 @@
 
 use std::time::Instant;
 
-use super::super::{SessionActor, actor_wire::micros};
 use crate::session::EngineCommand;
+use crate::session::actor::{SessionActor, actor_wire::micros};
 
 impl SessionActor {
     /// `on_command` with the mailbox wait and the reactor time counted apart.

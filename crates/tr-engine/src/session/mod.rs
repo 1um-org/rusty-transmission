@@ -158,10 +158,12 @@ impl EngineHandle {
     }
     async fn call<T>(&self, cmd: impl FnOnce(Reply<T>) -> EngineCommand) -> Result<T, EngineError> {
         let (tx, rx) = oneshot::channel();
-        self.0.try_send((std::time::Instant::now(), cmd(tx))).map_err(|error| match error {
-            mpsc::error::TrySendError::Full(_) => EngineHandleError::Busy,
-            mpsc::error::TrySendError::Closed(_) => EngineHandleError::Closed,
-        })?;
+        self.0
+            .try_send((std::time::Instant::now(), cmd(tx)))
+            .map_err(|error| match error {
+                mpsc::error::TrySendError::Full(_) => EngineHandleError::Busy,
+                mpsc::error::TrySendError::Closed(_) => EngineHandleError::Closed,
+            })?;
         rx.await.map_err(|_| EngineHandleError::Closed)?
     }
     pub async fn torrent_get(&self, req: TorrentGetReq) -> Result<TorrentGetResult, EngineError> {
