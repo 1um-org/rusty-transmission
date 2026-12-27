@@ -20,9 +20,9 @@ use crate::spawner::ReactorTasks;
 #[path = "listeners_pending_tasks.rs"]
 mod tasks;
 
-pub const PENDING_HANDSHAKE_CAPACITY: usize = 64;
+pub const PENDING_HANDSHAKE_CAPACITY: usize = 512;
 pub const PENDING_PER_DIRECTION: usize = PENDING_HANDSHAKE_CAPACITY / 2;
-pub const PENDING_PER_IP: usize = 4;
+pub const PENDING_PER_IP: usize = 16;
 pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(crate) type DialKey = (InfoHash, SocketAddr);

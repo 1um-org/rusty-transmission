@@ -75,7 +75,7 @@ fn twelve_stalled_peers_hit_per_peer_cap_and_control_frames_still_flow() -> Test
 fn exhausted_global_cap_never_blocks_control_frames() -> TestResult {
     let mut credit = UploadCredit::default();
     let wire = PeerWire::new(false, Default::default(), 0);
-    let peers = UPLOAD_CREDIT_LIMIT / PEER_UPLOAD_CAP + 8;
+    let peers = UPLOAD_CREDIT_LIMIT / (PEER_UPLOAD_CAP - BLOCK) + 8;
     let mut queues: Vec<_> = (0..peers)
         .map(|id| Outbound::new(PeerConnectionId(id as u64)))
         .collect();

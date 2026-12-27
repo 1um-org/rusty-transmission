@@ -151,7 +151,7 @@ impl StartupState {
         bandwidth.session.upload = alt_speeds.active_limit(Direction::Upload, ordinary);
         let bl_en = settings::flag(&cfg.raw_settings, "blocklist_enabled", false);
         let blocklist = load_blocklist_with(&dirs.blocklists, cfg, bl_en, MAX_BLOCKLIST_RANGES)?;
-        let cache_size = settings::number(&cfg.raw_settings, "cache_size_mib", 4).min(64) as usize;
+        let cache_size = settings::cache_size_mib(&cfg.raw_settings) as usize;
         Ok(Self {
             dirs,
             torrents: TorrentLifecycle::new(settings::queue_config(&cfg.raw_settings)),
@@ -168,7 +168,7 @@ impl StartupState {
             backup_bandwidth_groups,
             settings_dirty,
             cache: BlockCache::new(cache_size * 1024 * 1024),
-            blocks: BlockPool::new(),
+            blocks: BlockPool::for_cache(cache_size * 1024 * 1024),
             open_files: OpenFiles::new(),
             queue_order,
             move_destinations,

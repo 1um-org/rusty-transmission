@@ -37,7 +37,7 @@ pub use listeners_pending::{
     HANDSHAKE_TIMEOUT, PENDING_HANDSHAKE_CAPACITY, PENDING_PER_IP, PendingHandshakes,
 };
 
-pub const INGRESS_CAPACITY: usize = 256;
+pub const INGRESS_CAPACITY: usize = 1024;
 
 #[derive(Debug)]
 pub enum UdpIngress {

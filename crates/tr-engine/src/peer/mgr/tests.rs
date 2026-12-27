@@ -1,5 +1,6 @@
 //! Unit tests for `PeerManager` dial selection, BEP 40 limits, stepped backoff, and seed cooldown.
 
+use super::dial::MAX_DIALS_PER_IP;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use super::*;
@@ -93,23 +94,23 @@ fn next_dial_candidates_caps_per_ip_and_spreads_across_seeders() -> R {
         SocketAddr::from(([10, 203, 0, 2], 51413)),
         SocketAddr::from(([10, 203, 0, 3], 51413)),
     ];
-    for t in 2..=10 {
+    for t in 2..=40 {
         m.register_torrent(TorrentId(t), None);
         m.set_torrent_state(TorrentId(t), true, false);
     }
-    for t in 1..=10 {
+    for t in 1..=40 {
         for s in seeders {
             m.add_candidate(TorrentId(t), s, PeerSource::Tracker, &bl)?;
         }
     }
-    let picked = m.next_dial_candidates(1000, 8, 30, &bl);
-    assert_eq!(picked.len(), 8);
+    let picked = m.next_dial_candidates(1000, 2 * MAX_DIALS_PER_IP + 8, 30, &bl);
+    assert_eq!(picked.len(), 2 * MAX_DIALS_PER_IP);
     for s in seeders {
         let n = picked
             .iter()
             .filter(|p| p.1.socket_addr().ip() == s.ip())
             .count();
-        assert_eq!(n, 4);
+        assert_eq!(n, MAX_DIALS_PER_IP);
     }
     Ok(())
 }
@@ -223,7 +224,7 @@ fn full_swarms_never_starve_new_swarms_past_pulse_cap() -> R {
         m.add_candidate(tor, sock(3), PeerSource::Tracker, &bl)?;
     }
     let picked = m.next_dial_candidates(100, 8, 30, &bl);
-    assert_eq!(picked.len(), 4);
+    assert_eq!(picked.len(), 5);
     assert!(picked.iter().all(|(tor, _, _)| tor.0 >= 71));
     Ok(())
 }

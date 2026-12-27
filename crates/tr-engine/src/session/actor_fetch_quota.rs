@@ -25,7 +25,7 @@ impl Operation {
 impl HttpInFlight {
     fn slot(&mut self, category: Category) -> (&mut usize, usize) {
         match category {
-            Category::Tracker => (&mut self.tracker, 8),
+            Category::Tracker => (&mut self.tracker, 64),
             Category::Webseed => (&mut self.webseed, 8),
             Category::Metainfo => (&mut self.metainfo, 4),
             Category::Other => (&mut self.other, 4),

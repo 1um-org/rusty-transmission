@@ -246,10 +246,10 @@ impl SessionActor {
                 .saturating_duration_since(self.tel_aux.boot_instant)
                 .as_secs(),
             captured_unix_s: u64::try_from(self.inbox.seams.clock.now_unix()).unwrap_or(0),
-            cfg_peer_limit_global: settings::number(raw, "peer_limit_global", 200),
+            cfg_peer_limit_global: settings::number(raw, "peer_limit_global", 2000),
             cfg_peer_limit_per_torrent: u64::try_from(settings::peer_limit_per_torrent(raw))
                 .unwrap_or(u64::MAX),
-            cfg_cache_size_mib: settings::number(raw, "cache_size_mib", 4).min(64),
+            cfg_cache_size_mib: settings::cache_size_mib(raw),
             cfg_upload_slots_per_torrent: u64::try_from(settings::upload_slots_per_torrent(raw))
                 .unwrap_or(u64::MAX),
             cfg_encryption_mode,

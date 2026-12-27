@@ -220,7 +220,7 @@ macro_rules! session_keys {
     };
 }
 
-pub const SESSION_GET_KEYS: [SessionKeySpec; 62] = session_keys! {
+pub const SESSION_GET_KEYS: [SessionKeySpec; 65] = session_keys! {
     ("alt_speed_down", true), ("alt_speed_enabled", true), ("alt_speed_time_begin", true),
     ("alt_speed_time_day", true), ("alt_speed_time_enabled", true), ("alt_speed_time_end", true),
     ("alt_speed_up", true), ("anti_brute_force_enabled", true),
@@ -232,18 +232,20 @@ pub const SESSION_GET_KEYS: [SessionKeySpec; 62] = session_keys! {
     ("idle_seeding_limit_enabled", true), ("incomplete_dir", true),
     ("incomplete_dir_enabled", true), ("lpd_enabled", true), ("peer_limit_global", true),
     ("peer_limit_per_torrent", true), ("peer_port", true), ("peer_port_random_on_start", true),
-    ("pex_enabled", true), ("port_forwarding_enabled", true), ("preferred_transports", true),
+    ("pex_enabled", true), ("port_forwarding_enabled", true), ("preallocation", true),
+    ("preferred_transports", true),
     ("queue_stalled_enabled", true), ("queue_stalled_minutes", true),
     ("rename_partial_files", true), ("reqq", true), ("rpc_version", false),
     ("rpc_version_minimum", false), ("rpc_version_semver", false),
-    ("script_torrent_added_enabled", true), ("script_torrent_added_filename", true),
+    ("scrape_paused_torrents_enabled", true), ("script_torrent_added_enabled", true), ("script_torrent_added_filename", true),
     ("script_torrent_done_enabled", true), ("script_torrent_done_filename", true),
     ("script_torrent_done_seeding_enabled", true), ("script_torrent_done_seeding_filename", true),
     ("seed_queue_enabled", true), ("seed_queue_size", true), ("seed_ratio_limit", true),
     ("seed_ratio_limited", true), ("sequential_download", true), ("session_id", false),
     ("speed_limit_down", true), ("speed_limit_down_enabled", true), ("speed_limit_up", true),
     ("speed_limit_up_enabled", true), ("start_added_torrents", true), ("tcp_enabled", false),
-    ("trash_original_torrent_files", true), ("units", false), ("utp_enabled", true),
+    ("trash_original_torrent_files", true), ("units", false),
+    ("upload_slots_per_torrent", true), ("utp_enabled", true),
     ("version", false),
 };
 

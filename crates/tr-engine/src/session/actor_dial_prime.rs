@@ -8,7 +8,7 @@ use tr_codec::wire::ltep::{LtepExtIds, LtepHandshake};
 use crate::peer::PeerConnectionId;
 use crate::seams::CLIENT_LTEP_NAME;
 use crate::session::actor::SessionActor;
-use crate::session::on_peer::{PeerControl, UPLOAD_QUEUE_CAP};
+use crate::session::on_peer::{PeerControl, advertised_reqq};
 use crate::torrent::TorrentId;
 
 use super::actor_dial_pieces::{wanted_pieces, wants_more};
@@ -17,6 +17,7 @@ fn build_ltep_handshake(
     listen_port: Option<u16>,
     metadata_size: Option<usize>,
     upload_only: bool,
+    reqq: usize,
 ) -> LtepHandshake {
     LtepHandshake {
         listen_port,
@@ -28,7 +29,7 @@ fn build_ltep_handshake(
             ut_metadata: Some(tr_codec::wire::UT_METADATA_ID),
             ut_holepunch: None,
         },
-        reqq: Some(UPLOAD_QUEUE_CAP as u32),
+        reqq: u32::try_from(reqq).ok(),
         ..LtepHandshake::default()
     }
 }
@@ -69,6 +70,7 @@ impl SessionActor {
             .get(id)
             .is_some_and(|a| a.wire.remote_flags.fext);
         let bitfield = have.raw();
+        let reqq = advertised_reqq(&self.inbox.config.raw_settings);
         let (options, now) = (self.wire_options(), self.now_utp());
         let (state, net) = (&mut self.inbox.state, &mut self.network);
         let mut control = PeerControl {
@@ -94,7 +96,9 @@ impl SessionActor {
             net.port.map(|p| p.get()),
             metadata_size,
             has_metadata && !interested,
+            reqq,
         );
+        net.book.set_reqq(id, reqq);
         if let Some(a) = net.book.get(id)
             && let Ok(Some(f)) = a.wire.extension_handshake(&handshake, options)
         {
@@ -106,7 +110,7 @@ impl SessionActor {
 
 #[cfg(test)]
 mod tests {
-    use super::build_ltep_handshake;
+    use super::{advertised_reqq, build_ltep_handshake};
     use crate::bandwidth::BandwidthTree;
     use crate::discovery::blocklist::Blocklist;
     use crate::disk::{ConfinedDir, cache::BlockPool};
@@ -130,7 +134,7 @@ mod tests {
 
     #[test]
     fn ltep_handshake_advertises_client_ltep_name() {
-        let hs = build_ltep_handshake(Some(51413), Some(4096), true);
+        let hs = build_ltep_handshake(Some(51413), Some(4096), true, UPLOAD_QUEUE_CAP);
         assert_eq!(hs.client_version.as_deref(), Some(CLIENT_LTEP_NAME));
         assert_eq!(hs.client_version.as_deref(), Some("Transmission 4.1.4"));
         assert_eq!(hs.listen_port, Some(51413));
@@ -263,6 +267,21 @@ mod tests {
             );
             book.disconnect(&mut ctrl, id);
             tasks.shutdown().await;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn advertised_reqq_follows_the_setting_within_bounds() -> Result<(), Box<dyn std::error::Error>>
+    {
+        for (raw, want) in [
+            (r#"{}"#, 512),
+            (r#"{"reqq":200}"#, 200),
+            (r#"{"reqq":1}"#, 16),
+            (r#"{"reqq":100000}"#, 512),
+        ] {
+            let raw = tr_codec::json::parse(raw.as_bytes())?;
+            assert_eq!(advertised_reqq(&raw), want);
         }
         Ok(())
     }

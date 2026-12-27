@@ -26,7 +26,7 @@ const CONNECT_RETRANSMIT: Duration = Duration::from_secs(15);
 const ANNOUNCE_TIMEOUT: Duration = Duration::from_secs(45);
 const SCRAPE_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECTION_TTL: Duration = Duration::from_secs(45);
-const MAX_PENDING: usize = 256;
+const MAX_PENDING: usize = 1024;
 const MAX_SCRAPE_HASHES: usize = 74;
 #[derive(Debug, Clone)]
 pub enum TrackerRequest {

@@ -13,8 +13,8 @@ use crate::peer::{PeerAddr, PeerConnectionId, PeerDirection};
 use crate::stats::telemetry::RedialReason;
 use crate::torrent::TorrentId;
 
-pub const MAX_DIALS_PER_IP: usize = 4;
-const MAX_SWARMS_PER_PULSE: usize = 64;
+pub const MAX_DIALS_PER_IP: usize = 16;
+const MAX_SWARMS_PER_PULSE: usize = 256;
 const DIAL_BACKOFF_STEPS_SEC: [i64; 5] = [10, 60, 5 * 60, 15 * 60, 60 * 60];
 const SHORT_SESSION_BACKOFF_STEPS_SEC: [i64; 6] = [10, 30, 120, 600, 1800, 3600];
 const SHORT_SESSION_USEFUL_DURATION_MS: u64 = 30_000;

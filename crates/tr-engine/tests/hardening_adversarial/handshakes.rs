@@ -55,7 +55,7 @@ async fn per_ip_cap_is_enforced_and_released_when_tasks_drop() -> TestResult {
         let inbound = i % 2 == 0;
         assert!(pending.try_start_peer(greedy, inbound, expires, std::future::pending())?);
     }
-    assert_eq!(PENDING_PER_IP, 4);
+    assert_eq!(PENDING_PER_IP, 16);
     for inbound in [true, false] {
         assert!(!pending.try_start_peer(greedy, inbound, expires, std::future::pending())?);
     }

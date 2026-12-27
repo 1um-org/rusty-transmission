@@ -122,6 +122,24 @@ impl Announcer {
         }
     }
 
+    /// Applies a runtime change to scraping of paused torrents.
+    pub fn set_scrape_paused(&mut self, scrape_paused: bool, now: i64) {
+        if self.scrape_paused == scrape_paused {
+            return;
+        }
+        let now = self.mono(now);
+        self.scrape_paused = scrape_paused;
+        let keys: Vec<_> = self.tiers.keys().copied().collect();
+        for key in keys {
+            if let Some(tier) = self.tiers.get_mut(&key)
+                && !tier.running
+            {
+                tier.scrape_at = scrape_paused.then(|| round_scrape(now));
+            }
+            self.reindex(key);
+        }
+    }
+
     /// Replace tracker tiers for a torrent. In-flight results from removed tiers become stale.
     pub fn register(&mut self, hash: InfoHash, trackers: &AnnounceList, now: i64) {
         let now = self.mono(now);
@@ -275,5 +293,24 @@ impl Announcer {
         }
         self.reindex(request.tier);
         true
+    }
+}
+
+#[cfg(test)]
+mod scrape_toggle_tests {
+    use super::*;
+
+    #[test]
+    fn toggling_scrape_paused_schedules_and_clears_idle_tiers() {
+        let mut list = AnnounceList::new();
+        list.add("http://tracker.example/announce", 0);
+        let mut announcer = Announcer::new(false);
+        announcer.register(InfoHash::from_bytes([1; 20]), &list, 100);
+        let scheduled = |a: &Announcer| a.tiers.values().all(|t| t.scrape_at.is_some());
+        assert!(!scheduled(&announcer));
+        announcer.set_scrape_paused(true, 100);
+        assert!(scheduled(&announcer));
+        announcer.set_scrape_paused(false, 100);
+        assert!(!scheduled(&announcer));
     }
 }

@@ -91,7 +91,7 @@ pub(super) struct Network {
 }
 
 pub(super) fn global_limit(raw: &Value) -> usize {
-    usize::try_from(settings::number(raw, "peer_limit_global", 200)).unwrap_or(usize::MAX)
+    usize::try_from(settings::number(raw, "peer_limit_global", 2000)).unwrap_or(usize::MAX)
 }
 
 impl Network {
@@ -137,7 +137,7 @@ impl Network {
             },
             |b| start_bound_udp(b, &mut sockets),
         )?;
-        let dns_handle = DnsHandle::new(4, 64);
+        let dns_handle = DnsHandle::new(16, 256);
         let (dht_tx, dht) = dht_event_channel();
         let dht_handle = port
             .filter(|_| policy.enabled().dht)

@@ -109,7 +109,7 @@ fn persona_symlinked_torrent_is_skipped_in_vpn_strict() -> TestResult {
     Ok(())
 }
 
-// Guards 3f921767a: a string-typed download_queue_size falls back to its default (5, read back
+// Guards 3f921767a: a string-typed download_queue_size falls back to its default (50, read back
 // over RPC) and the daemon log says so, naming the key as written in settings.json and the
 // types only, never the supplied value (a wrong-typed secret must not reach the log). A key with no fixed listen port keeps the test independent of the host's
 // ports; the peer-port variant is covered by the cli unit tests.
@@ -128,7 +128,7 @@ fn persona_wrong_typed_setting_warns_in_log_and_uses_default() -> TestResult {
     )?;
     assert_eq!(
         reply.json()?.pointer("/result/download_queue_size"),
-        Some(&json!(5))
+        Some(&json!(50))
     );
     let log = daemon.directory.join("daemon.log");
     poll("wrong-typed warning in the daemon log", || {

@@ -34,7 +34,7 @@ impl TcpPeerListeners {
         let (v4, v6) = bind_pair(
             addresses,
             port,
-            |addr| bind_tcp(addr, options, 64),
+            |addr| bind_tcp(addr, options, 1024),
             |listener| listener.local_addr().map(|addr| addr.port()),
         )?;
         Ok(Self { v4, v6 })

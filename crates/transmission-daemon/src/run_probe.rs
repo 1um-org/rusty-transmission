@@ -89,6 +89,6 @@ fn probe_runtime() -> io::Result<Runtime> {
 fn runtime() -> io::Result<Runtime> {
     Builder::new_current_thread()
         .enable_all()
-        .max_blocking_threads(5)
+        .max_blocking_threads(32)
         .build()
 }

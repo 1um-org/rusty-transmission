@@ -56,6 +56,7 @@ fn add_peer(
             pieces: PieceIo::new(b),
             input: BytesMut::new(),
             outbound: Outbound::new(id),
+            reqq: UPLOAD_QUEUE_CAP,
             uploads: BTreeSet::new(),
             rates: PeerRates::default(),
             bytes_to_peer: 0,

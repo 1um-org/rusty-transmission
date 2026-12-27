@@ -36,7 +36,7 @@ mod on_peer_tick;
 #[path = "on_peer_wire.rs"]
 mod on_peer_wire;
 pub use on_peer_wire::{PeerAction, WireInput, WireStorage};
-pub(crate) use on_peer_wire::{UPLOAD_QUEUE_CAP, wanted_block_counts};
+pub(crate) use on_peer_wire::{UPLOAD_QUEUE_CAP, advertised_reqq, wanted_block_counts};
 
 #[path = "on_peer_disconnect.rs"]
 mod on_peer_disconnect;
@@ -64,6 +64,8 @@ pub struct ActivePeer {
     input: BytesMut,
     outbound: Outbound,
     pub(crate) uploads: BTreeSet<BlockRequest>,
+    /// The `reqq` sent to this peer.
+    pub(crate) reqq: usize,
     pub(crate) rates: PeerRates,
     pub bytes_to_peer: u64,
     pub bytes_to_client: u64,
@@ -84,6 +86,12 @@ pub struct PeerBook {
 }
 
 impl PeerBook {
+    pub(crate) fn set_reqq(&mut self, id: PeerConnectionId, reqq: usize) {
+        if let Some(peer) = self.peers.get_mut(&id) {
+            peer.reqq = reqq;
+        }
+    }
+
     pub fn attach(
         &mut self,
         control: &mut PeerControl<'_>,
@@ -156,6 +164,7 @@ impl PeerBook {
                 pex: PexPeerState::new(),
                 mailbox,
                 uploads: BTreeSet::new(),
+                reqq: UPLOAD_QUEUE_CAP,
                 rates: Default::default(),
                 bytes_to_peer: 0,
                 bytes_to_client: 0,

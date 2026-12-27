@@ -11,7 +11,7 @@ mod actor_fetch_tls;
 mod quota;
 pub(super) use quota::Category;
 
-const MAX_TOTAL: usize = 16;
+const MAX_TOTAL: usize = 96;
 
 impl SessionActor {
     fn take_http_work(&mut self) -> Option<HttpWork> {

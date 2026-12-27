@@ -2,6 +2,7 @@
 
 //! Outbound dial candidate filtering, failure backoff, and seed-cooldown hooks.
 
+use crate::peer::mgr::MAX_DIALS_PER_PULSE;
 use std::net::{IpAddr, SocketAddr};
 
 use log::{Level, Log, Metadata, Record};
@@ -176,7 +177,7 @@ impl SessionActor {
         // Selection stamps an attempt, so anything that cannot be dialed is excluded here.
         let pick = self.network.manager.next_dial_candidates_excluding(
             now,
-            8,
+            MAX_DIALS_PER_PULSE,
             5,
             &st.blocklist,
             |id, addr| {

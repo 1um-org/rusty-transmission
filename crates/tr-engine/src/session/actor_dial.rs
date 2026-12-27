@@ -4,7 +4,7 @@ use std::io;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use tokio::time::{Instant, timeout_at};
+use tokio::time::{Instant, timeout, timeout_at};
 use tr_codec::{InfoHash, json::Value};
 
 use crate::error::EngineError;
@@ -212,7 +212,7 @@ impl SessionActor {
             return self.dial_proxy(proxy, attempt, deadline, plain_override);
         }
         self.schedule_outbound_tcp(attempt, deadline, plain_override, async move {
-            let stream = connect_tcp(endpoint, Some(binds)).await?;
+            let stream = connect_within(connect_tcp(endpoint, Some(binds))).await?;
             PeerTransport::tcp(stream, peer, family)
         })
     }
@@ -282,5 +282,31 @@ impl SessionActor {
             return Err(err);
         }
         Ok(true)
+    }
+}
+
+/// Direct TCP connects give up early so dead peers do not hold handshake slots.
+const OUTBOUND_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+async fn connect_within<T>(
+    connect: impl Future<Output = Result<T, EngineError>>,
+) -> Result<T, EngineError> {
+    timeout(OUTBOUND_CONNECT_TIMEOUT, connect)
+        .await
+        .map_err(|e| EngineError::Io(io::Error::new(io::ErrorKind::TimedOut, e)))?
+}
+
+#[cfg(test)]
+mod connect_tests {
+    use super::*;
+
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn silent_connect_times_out_well_before_the_handshake_deadline() {
+        let start = Instant::now();
+        let silent = std::future::pending::<Result<(), EngineError>>();
+        let err = connect_within(silent).await;
+        assert!(matches!(err, Err(EngineError::Io(e)) if e.kind() == io::ErrorKind::TimedOut));
+        assert_eq!(start.elapsed(), OUTBOUND_CONNECT_TIMEOUT);
+        assert!(OUTBOUND_CONNECT_TIMEOUT < HANDSHAKE_TIMEOUT);
     }
 }

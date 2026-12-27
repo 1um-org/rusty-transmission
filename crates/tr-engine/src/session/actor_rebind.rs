@@ -88,9 +88,15 @@ impl SessionActor {
             .any(|k| self.inbox.config.raw_settings.get(k) != change.raw.get(k));
         let trackers_changed = self.inbox.config.raw_settings.get("default_trackers")
             != change.raw.get("default_trackers");
-        let cache_mib = |v: &Value| settings::number(v, "cache_size_mib", 4).min(64) as usize;
+        let cache_mib = |v: &Value| settings::cache_size_mib(v) as usize;
         let new_cache = cache_mib(&change.raw);
         let cache_changed = new_cache != cache_mib(&self.inbox.config.raw_settings);
+        let scrape_paused = settings::flag(&change.raw, "scrape_paused_torrents_enabled", true);
+        let now_unix = self.inbox.seams.clock.now_unix();
+        self.network
+            .discovery
+            .announcer
+            .set_scrape_paused(scrape_paused, now_unix);
         let was_bl = self.inbox.state.blocklist.is_enabled();
         let demoted = settings::apply(
             &mut self.inbox.config,
@@ -140,6 +146,7 @@ impl SessionActor {
         }
         if cache_changed {
             self.inbox.state.cache.set_max_bytes(new_cache << 20);
+            self.inbox.state.blocks.fit_cache(new_cache << 20);
             self.flush_wire_disk_if_needed(true);
         }
         let raw_cfg = &self.inbox.config.raw_settings;

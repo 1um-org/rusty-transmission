@@ -65,6 +65,18 @@ impl BlockPool {
     pub fn new() -> Self {
         Self::with_limits(POOL_CEILING_BYTES, POOL_WATERMARK_BYTES)
     }
+    /// A pool whose ceiling leaves room for a write cache of `cache_bytes`.
+    pub fn for_cache(cache_bytes: usize) -> Self {
+        let mut pool = Self::new();
+        pool.fit_cache(cache_bytes);
+        pool
+    }
+    /// Raises or restores the ceiling so the watermark stays above the cache size.
+    pub fn fit_cache(&mut self, cache_bytes: usize) {
+        let wanted = cache_bytes.saturating_add(cache_bytes / 8 + 8 * 1024 * 1024);
+        self.ceiling_bytes = wanted.max(POOL_CEILING_BYTES);
+        self.watermark_bytes = self.ceiling_bytes / 10 * 9;
+    }
     pub fn with_limits(ceiling_bytes: usize, watermark_bytes: usize) -> Self {
         Self {
             used_bytes: 0,
@@ -291,4 +303,15 @@ fn review_idle_pool() -> Result<(), PoolBackpressure> {
     pool.reclaim(next.freeze());
     assert_eq!((pool.spare.len(), pool.spare_bytes()), (32, floor));
     Ok(())
+}
+
+#[test]
+fn ceiling_keeps_the_watermark_above_the_write_cache() {
+    for cache_mib in [0, 4, 64, 512] {
+        let cache = cache_mib * 1024 * 1024;
+        let pool = BlockPool::for_cache(cache);
+        assert!(pool.watermark_bytes > cache, "{cache_mib} MiB");
+        assert!(pool.ceiling_bytes >= POOL_CEILING_BYTES);
+    }
+    assert_eq!(BlockPool::for_cache(0).ceiling_bytes, POOL_CEILING_BYTES);
 }

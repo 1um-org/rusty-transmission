@@ -12,7 +12,7 @@ use crate::session::on_peer::{PeerControl, UPLOAD_QUEUE_CAP};
 use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::TorrentId;
 
-const UPLOAD_GLOBAL_CAP: usize = 4096;
+const UPLOAD_GLOBAL_CAP: usize = 16384;
 
 impl SessionActor {
     pub(in crate::session) fn reject_upload_request(
@@ -40,7 +40,12 @@ impl SessionActor {
         request: BlockRequest,
     ) {
         if self.work.upload_queue.len() >= UPLOAD_GLOBAL_CAP
-            || self.work.peer_upload_queued(peer) >= UPLOAD_QUEUE_CAP
+            || self.work.peer_upload_queued(peer)
+                >= self
+                    .network
+                    .book
+                    .get(peer)
+                    .map_or(UPLOAD_QUEUE_CAP, |p| p.reqq)
         {
             self.reject_upload_request(peer, request);
             return;

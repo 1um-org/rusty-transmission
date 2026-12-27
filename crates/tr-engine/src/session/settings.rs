@@ -51,6 +51,10 @@ pub fn prepare(config: &EngineConfig, patch: &Value) -> Result<SettingsChange, E
             "seed_ratio_limited" => "ratio_limit_enabled",
             key => key,
         };
+        // Transmission 4.1.5's web UI calls "allowed" by its old name.
+        let alias = (key == "encryption" && value.as_str() == Some("tolerated"))
+            .then(|| Value::from("allowed"));
+        let value = alias.as_ref().unwrap_or(value);
         if !validate(key, value) {
             return Err(invalid(key));
         }
@@ -106,8 +110,15 @@ pub fn has_network_changes(prev: &Value, next: &Value) -> bool {
     NETWORK_KEYS.iter().any(|k| prev.get(k) != next.get(k))
 }
 
+/// Largest write cache honored from `cache_size_mib`.
+pub const MAX_CACHE_SIZE_MIB: u64 = 512;
+
+pub fn cache_size_mib(raw: &Value) -> u64 {
+    number(raw, "cache_size_mib", 4).min(MAX_CACHE_SIZE_MIB)
+}
+
 pub fn peer_limit_per_torrent(raw: &Value) -> usize {
-    count(raw, "peer_limit_per_torrent", 50)
+    count(raw, "peer_limit_per_torrent", 100)
 }
 
 pub fn upload_slots_per_torrent(raw: &Value) -> usize {

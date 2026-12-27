@@ -17,7 +17,7 @@ use crate::view::session_view::{SessionStatsView, SessionView, group_get};
 use super::TestResult;
 
 #[test]
-fn session_snapshot_exposes_all_sixty_two_fields_and_units() -> TestResult {
+fn session_snapshot_exposes_all_session_fields_and_units() -> TestResult {
     let settings = object([
         ("download_dir", "/downloads".into()),
         ("speed_limit_down", 123.into()),
@@ -35,7 +35,7 @@ fn session_snapshot_exposes_all_sixty_two_fields_and_units() -> TestResult {
     let values = all
         .as_object()
         .ok_or_else(|| io::Error::other("expected session object"))?;
-    assert_eq!(values.len(), 62);
+    assert_eq!(values.len(), 65);
     for spec in SESSION_GET_KEYS {
         assert!(values.contains_key(spec.name), "{}", spec.name);
     }

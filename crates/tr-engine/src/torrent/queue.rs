@@ -32,7 +32,7 @@ impl Default for QueueConfig {
     fn default() -> Self {
         Self {
             download_queue_enabled: true,
-            download_queue_size: 5,
+            download_queue_size: 50,
             seed_queue_enabled: false,
             seed_queue_size: 10,
             queue_stalled_enabled: true,

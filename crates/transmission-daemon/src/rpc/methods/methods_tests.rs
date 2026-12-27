@@ -136,7 +136,7 @@ async fn dispatches_each_method_through_the_live_engine() -> TestResult {
     );
     assert_eq!(
         SESSION_GET_KEYS.iter().filter(|key| key.writable).count(),
-        52
+        55
     );
     request(
         ctx,

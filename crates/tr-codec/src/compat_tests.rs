@@ -120,14 +120,14 @@ fn rpc_types_counts_and_codes() -> Result<(), Box<dyn Error>> {
             .all(|w| matches!(w, [a, b] if a < b))
     );
     assert!(is_torrent_get_field("download_dir") && !is_torrent_get_field("nope"));
-    assert_eq!(SESSION_GET_KEYS.len(), 62);
+    assert_eq!(SESSION_GET_KEYS.len(), 65);
     assert!(
         SESSION_GET_KEYS
             .windows(2)
             .all(|w| matches!(w, [a, b] if a.name < b.name))
     );
     let w_n = SESSION_GET_KEYS.iter().filter(|k| k.writable).count();
-    assert_eq!((w_n, 62 - w_n), (52, 10));
+    assert_eq!((w_n, 65 - w_n), (55, 10));
     assert!(lookup_session_key("rpc_version").is_some_and(|k| !k.writable));
     assert!(lookup_session_key("download_dir").is_some_and(|k| k.writable));
     let codes = "-32700=Parse error|-32600=Invalid Request|-32601=Method not found|\

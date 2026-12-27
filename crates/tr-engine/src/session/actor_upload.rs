@@ -28,7 +28,7 @@ mod batch;
 #[path = "actor_upload_drain.rs"]
 mod drain;
 
-const MAX_UPLOAD_WORKERS: usize = 2;
+const MAX_UPLOAD_WORKERS: usize = 8;
 const UPLOAD_BATCH_SIZE: usize = 16;
 type UploadItemResult = (PeerConnectionId, BlockRequest, Result<Bytes, EngineError>);
 type UploadReadItem = (PeerConnectionId, TorrentId, BlockRequest, usize, u64, u64);

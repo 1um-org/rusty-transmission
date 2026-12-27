@@ -1,7 +1,7 @@
 //! Completion of batched peer-wire disk jobs.
 
 use crate::discovery::announcer::AnnounceEvent;
-use crate::disk::cache::{BLOCK_SIZE, POOL_CEILING_BYTES};
+use crate::disk::cache::BLOCK_SIZE;
 use crate::error::EngineError;
 use crate::session::actor::actor_verify::post::{verified_completeness, will_be_complete};
 use crate::session::cmd_torrent::CompleteMove;
@@ -26,7 +26,7 @@ impl SessionActor {
         blocks
             .saturating_mul(BLOCK_SIZE)
             .saturating_add(POOL_HEADROOM_BYTES)
-            .min(POOL_CEILING_BYTES - POOL_HEADROOM_BYTES)
+            .min(self.inbox.state.blocks.ceiling_bytes - POOL_HEADROOM_BYTES)
     }
 
     pub(in crate::session) fn finish_wire_disk(&mut self, done: WireDiskDone) {

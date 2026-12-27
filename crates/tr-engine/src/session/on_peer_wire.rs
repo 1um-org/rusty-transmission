@@ -2,14 +2,15 @@
 
 //! Peer-wire event application to torrent blocks, uploads, PEX, and piece counters.
 
+use tr_codec::json::Value;
 use tr_codec::wire::bt_msg::BLOCK_SIZE;
+use tr_codec::wire::ltep::CLIENT_REQQ_DEFAULT;
 
 use crate::bandwidth::{Direction, PeerKey};
 use crate::discovery::blocklist::Blocklist;
 use crate::disk::{ConfinedDir, cache::BlockCache};
 use crate::error::TorrentError;
 use crate::peer::pex::extract_pex_peers_with_utp_counted;
-use crate::peer::wire::ltep_state::CLIENT_REQUEST_LIMIT;
 use crate::peer::wire::piece_io::{PieceCounts, PieceStatus};
 use crate::peer::wire::{WireEvent, WireOptions};
 use crate::peer::{BlockRequest, PeerConnectionId, PeerSource};
@@ -31,7 +32,17 @@ fn is_private(entry: &TorrentEntry) -> bool {
 /// Duplicate-request cancel scans only run this close to completion.
 const ENDGAME_BLOCKS: usize = 512;
 /// Maximum queued uploads per peer.
-pub const UPLOAD_QUEUE_CAP: usize = 64;
+/// Largest inbound request queue a peer may be offered; the smallest is `MIN_REQQ`.
+pub const UPLOAD_QUEUE_CAP: usize = 512;
+const MIN_REQQ: usize = 16;
+
+/// The `reqq` we advertise, and so the number of uploads each peer may queue.
+pub(crate) fn advertised_reqq(raw: &Value) -> usize {
+    let wanted = crate::session::settings::number(raw, "reqq", u64::from(CLIENT_REQQ_DEFAULT));
+    usize::try_from(wanted)
+        .unwrap_or(UPLOAD_QUEUE_CAP)
+        .clamp(MIN_REQQ, UPLOAD_QUEUE_CAP)
+}
 
 pub struct WireStorage<'a> {
     pub cache: &'a mut BlockCache,
@@ -211,10 +222,7 @@ impl PeerBook {
                         .offset
                         .checked_add(request.length)
                         .is_some_and(|end| end <= g.piece_size_at(request.piece));
-                if !peer.wire.local_choking
-                    && valid
-                    && can_serve
-                    && peer.uploads.len() < UPLOAD_QUEUE_CAP.min(CLIENT_REQUEST_LIMIT)
+                if !peer.wire.local_choking && valid && can_serve && peer.uploads.len() < peer.reqq
                 {
                     if peer.uploads.insert(request) {
                         return Ok(PeerAction::RequestUpload(request));

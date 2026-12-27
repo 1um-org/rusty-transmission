@@ -253,3 +253,41 @@ fn apply_uses_set_active_when_only_alt_speed_enabled_changes() -> TestResult {
     assert_eq!(state.bandwidth.session.download, Some(25_000));
     Ok(())
 }
+
+#[test]
+fn encryption_tolerated_is_stored_as_allowed() -> TestResult {
+    let fixture = Fixture::new()?;
+    let cfg = fixture.config(PrivacyProfile::UpstreamCompat, obj([]))?;
+    let change = prepare(&cfg, &obj([("encryption", "tolerated".into())]))?;
+    assert_eq!(change.raw.get("encryption"), Some(&Value::from("allowed")));
+    assert!(prepare(&cfg, &obj([("encryption", "off".into())])).is_err());
+    Ok(())
+}
+
+#[test]
+fn scale_options_are_writable_and_reported() -> TestResult {
+    let fixture = Fixture::new()?;
+    let cfg = fixture.config(PrivacyProfile::UpstreamCompat, obj([]))?;
+    let wanted: [(&str, Value); 3] = [
+        ("upload_slots_per_torrent", 20u64.into()),
+        ("scrape_paused_torrents_enabled", false.into()),
+        ("preallocation", 2u64.into()),
+    ];
+    let change = prepare(&cfg, &obj(wanted.clone()))?;
+    let view = crate::view::session_view::SessionView {
+        settings: &change.raw,
+        config_dir: &fixture.config,
+        download_dir_free_space: 0,
+        blocklist_size: 0,
+        session_id: "",
+        tcp_enabled: true,
+    };
+    let fields: Vec<String> = wanted.iter().map(|(k, _)| (*k).to_owned()).collect();
+    let got = view.session_get(Some(&fields));
+    for (key, value) in &wanted {
+        assert!(tr_codec::rpc_types::lookup_session_key(key).is_some_and(|k| k.writable));
+        assert_eq!(got.get(key), Some(value), "{key}");
+    }
+    assert!(prepare(&cfg, &obj([("preallocation", 3u64.into())])).is_err());
+    Ok(())
+}

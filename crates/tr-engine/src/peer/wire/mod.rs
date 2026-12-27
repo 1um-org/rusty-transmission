@@ -26,7 +26,7 @@ use tr_codec::wire::pex::UtPex;
 
 use crate::peer::{PeerConnectionId, PeerIoCommand, PeerIoEvent};
 
-pub const UPLOAD_CREDIT_LIMIT: usize = 12 * 1024 * 1024;
+pub const UPLOAD_CREDIT_LIMIT: usize = 48 * 1024 * 1024;
 pub const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(100);
 pub const DEFAULT_PEER_REQUEST_LIMIT: usize = 500;
 pub const PEER_IO_COMMAND_CAPACITY: usize = 256;

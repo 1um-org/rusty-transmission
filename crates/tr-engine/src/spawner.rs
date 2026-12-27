@@ -108,12 +108,12 @@ mod pool;
 use pool::BlockingPool;
 pub use pool::DiskPoolStats;
 
-/// Queues disk operations with at most three blocking tasks in flight.
+/// Queues disk operations with at most twelve blocking tasks in flight.
 pub struct DiskPool(BlockingPool);
 
 impl DiskPool {
     pub fn new(capacity: usize) -> Self {
-        Self(BlockingPool::new(3, capacity))
+        Self(BlockingPool::new(12, capacity))
     }
 
     pub fn has_active(&self) -> bool {

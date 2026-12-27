@@ -8,7 +8,7 @@ use tr_codec::settings_schema::{SettingType, SettingsSchema};
 
 use crate::error::EngineError;
 
-pub const WRITABLE_KEYS: [&str; 53] = [
+pub const WRITABLE_KEYS: [&str; 55] = [
     "alt_speed_down",
     "alt_speed_enabled",
     "alt_speed_time_begin",
@@ -38,6 +38,7 @@ pub const WRITABLE_KEYS: [&str; 53] = [
     "peer_port_random_on_start",
     "pex_enabled",
     "port_forwarding_enabled",
+    "preallocation",
     "preferred_transports",
     "queue_stalled_enabled",
     "queue_stalled_minutes",
@@ -47,6 +48,7 @@ pub const WRITABLE_KEYS: [&str; 53] = [
     "seed_ratio_limited",
     "seed_queue_enabled",
     "seed_queue_size",
+    "scrape_paused_torrents_enabled",
     "sequential_download",
     "speed_limit_down",
     "speed_limit_down_enabled",
@@ -92,6 +94,7 @@ pub(super) fn validate(key: &str, value: &Value) -> bool {
                 !s.trim().is_empty() && !s.contains('\0') && Path::new(s).is_absolute()
             });
         }
+        "preallocation" => return value.as_u64().is_some_and(|mode| mode <= 2),
         "encryption" => {
             return matches!(value.as_str(), Some("allowed" | "preferred" | "required"));
         }

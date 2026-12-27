@@ -31,7 +31,7 @@ use crate::torrent::TorrentId;
 
 pub const DEFAULT_GLOBAL_PEER_LIMIT: usize = 200;
 pub const DEFAULT_TORRENT_PEER_LIMIT: usize = 50;
-pub const MAX_DIALS_PER_PULSE: usize = 10;
+pub const MAX_DIALS_PER_PULSE: usize = 64;
 const INBOUND_RESERVE_PCT: usize = 95;
 
 mod types;
