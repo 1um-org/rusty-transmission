@@ -1,4 +1,5 @@
 use super::*;
+use crate::net::udp_mux::UdpTx;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 

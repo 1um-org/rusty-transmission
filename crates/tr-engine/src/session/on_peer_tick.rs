@@ -87,7 +87,6 @@ impl PeerBook {
         }
     }
 
-    /// Drops one queued upload request and emits `FextReject` when negotiated.
     pub fn reject_upload(
         &mut self,
         control: &mut PeerControl<'_>,
@@ -114,7 +113,6 @@ impl PeerBook {
             .collect()
     }
 
-    /// Per-peer idle time (ms since last receive) for eviction scoring.
     pub fn idle_scores(&mut self, now: u64) -> Vec<(PeerConnectionId, TorrentId, u64)> {
         self.last_now_ms = now;
         self.peers

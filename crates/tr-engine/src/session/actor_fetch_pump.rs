@@ -2,61 +2,16 @@
 
 use super::{FetchJob, HttpDone, HttpWork, Operation, SessionActor};
 use crate::net::{http_caps::ResponseKind, tls::LazyTls};
-use crate::session::{
-    actor::Completion, actor::actor_network::HttpInFlight, mediators::WebseedTask,
-};
+use crate::session::{actor::Completion, mediators::WebseedTask};
 
 #[path = "actor_fetch_tls.rs"]
 mod actor_fetch_tls;
 
+#[path = "actor_fetch_quota.rs"]
+mod quota;
+pub(super) use quota::Category;
+
 const MAX_TOTAL: usize = 16;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Category {
-    Tracker,
-    Webseed,
-    Metainfo,
-    Other,
-}
-
-impl Operation {
-    pub(super) fn category(&self) -> Category {
-        match self {
-            Self::Tracker(_) => Category::Tracker,
-            Self::Webseed(_) => Category::Webseed,
-            Self::Metainfo(..) => Category::Metainfo,
-            Self::GlobalIp(..) | Self::Port(..) | Self::Blocklist(_) => Category::Other,
-        }
-    }
-}
-
-impl HttpInFlight {
-    fn slot(&mut self, category: Category) -> (&mut usize, usize) {
-        match category {
-            Category::Tracker => (&mut self.tracker, 8),
-            Category::Webseed => (&mut self.webseed, 8),
-            Category::Metainfo => (&mut self.metainfo, 4),
-            Category::Other => (&mut self.other, 4),
-        }
-    }
-
-    fn has_room(&mut self, category: Category) -> bool {
-        let total = self.total < MAX_TOTAL;
-        let (count, cap) = self.slot(category);
-        total && *count < cap
-    }
-
-    fn enter(&mut self, category: Category) {
-        self.total += 1;
-        *self.slot(category).0 += 1;
-    }
-
-    fn leave(&mut self, category: Category) {
-        self.total = self.total.saturating_sub(1);
-        let count = self.slot(category).0;
-        *count = count.saturating_sub(1);
-    }
-}
 
 impl SessionActor {
     fn take_http_work(&mut self) -> Option<HttpWork> {

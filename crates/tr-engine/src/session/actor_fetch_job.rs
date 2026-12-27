@@ -52,7 +52,6 @@ impl HttpStatusError {
     }
 }
 
-/// Lazy TLS, network counters and, to reuse connections, an idle pool.
 type JobState<'a> = (
     &'a mut LazyTls,
     &'a mut crate::net::telemetry::NetCounters,

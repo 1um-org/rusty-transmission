@@ -1,16 +1,14 @@
 #![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{Error, ErrorKind};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
-use tr_codec::wire::tracker_dht::{UdpAnnounceReq, UdpFamily, UdpResponse, encode_udp_connect};
+use tr_codec::wire::tracker_dht::{UdpAnnounceReq, UdpResponse};
 use tr_codec::{CodecError, InfoHash};
 
 use crate::error::EngineError;
 use crate::net::ssrf::SsrfPolicy;
-use crate::net::udp_mux::UdpTx;
 use crate::net::{FamilyPolicy, IpFamily};
 use crate::seams::{PrivacyProfile, RngMode};
 
@@ -116,252 +114,6 @@ impl UdpTracker {
             .map(|h| h.cooldown_until.saturating_duration_since(now))
     }
 
-    pub fn begin(
-        &mut self,
-        tx: &UdpTx,
-        rng: &mut RngMode,
-        destination: SocketAddr,
-        mut request: TrackerRequest,
-        options: UdpOptions,
-    ) -> Result<u32, EngineError> {
-        let (fallback_request, fallback) = self.take_fallback(destination, &request);
-        options.check_privacy()?;
-        let family = IpFamily::of(destination.ip());
-        options.family.require(family)?;
-        if destination.port() == 0
-            || matches!(destination, SocketAddr::V6(v6) if v6.ip().to_ipv4_mapped().is_some())
-        {
-            return Err(invalid("invalid UDP tracker endpoint"));
-        }
-        if let Some(policy) = &self.ssrf {
-            policy.check_target(destination)?;
-        }
-        match &mut request {
-            TrackerRequest::Scrape(hashes) if !(1..=MAX_SCRAPE_HASHES).contains(&hashes.len()) => {
-                return Err(invalid("invalid UDP scrape hash count"));
-            }
-            TrackerRequest::Announce(req)
-                if options.profile.is_strict() || destination.is_ipv6() =>
-            {
-                req.ip_v4 = 0;
-            }
-            _ => {}
-        }
-        if self
-            .health
-            .get(&destination)
-            .is_some_and(|h| h.cooldown_until > options.now)
-        {
-            return Err(Error::new(ErrorKind::TimedOut, EndpointCooldownError).into());
-        }
-        if self.pending.len() >= MAX_PENDING {
-            return Err(Error::new(ErrorKind::WouldBlock, "UDP tracker queue is full").into());
-        }
-        let transaction = self.allocate_transaction(rng, None)?;
-        let mut pending = Pending {
-            destination,
-            request,
-            fallback_request,
-            connect_transaction: None,
-            retransmit_at: None,
-            deadline: deadline(options.now, CONNECT_TIMEOUT),
-            fallback,
-        };
-        if let Some(&(id, _)) = self
-            .connections
-            .get(&destination)
-            .filter(|(_, expires)| *expires > options.now)
-        {
-            if !pending.send_request(tx, id, transaction, options.now) {
-                self.set_failure(family, Some(UdpFailure::Send));
-                return Err(Error::new(ErrorKind::WouldBlock, DatagramSendError).into());
-            }
-            self.pending.insert(transaction, pending);
-            return Ok(transaction);
-        }
-        if let Some((connect_tid, leader_deadline)) = self.pending.values().find_map(|p| {
-            (p.destination == destination)
-                .then(|| {
-                    p.connect_transaction
-                        .filter(|_| p.deadline > options.now)
-                        .map(|tid| (tid, p.deadline))
-                })
-                .flatten()
-        }) {
-            pending.connect_transaction = Some(connect_tid);
-            pending.retransmit_at = None;
-            pending.deadline = leader_deadline;
-            self.udp_connect_coalesced = self.udp_connect_coalesced.saturating_add(1);
-            self.pending.insert(transaction, pending);
-            return Ok(transaction);
-        }
-        let connect = self.allocate_transaction(rng, Some(transaction))?;
-        pending.connect_transaction = Some(connect);
-        pending.retransmit_at = Some(deadline(options.now, CONNECT_RETRANSMIT));
-        if !tx.try_send(destination, &encode_udp_connect(connect)) {
-            self.set_failure(family, Some(UdpFailure::Send));
-            return Err(Error::new(ErrorKind::WouldBlock, DatagramSendError).into());
-        }
-        self.pending.insert(transaction, pending);
-        Ok(transaction)
-    }
-    pub fn receive(
-        &mut self,
-        tx: &UdpTx,
-        source: SocketAddr,
-        packet: &[u8],
-        now: Instant,
-    ) -> Option<UdpOutcome> {
-        let response_id = u32::from_be_bytes(packet.get(4..8)?.try_into().ok()?);
-        let (&transaction, _) = self.pending.iter().find(|(id, pending)| {
-            pending.destination == source
-                && pending.connect_transaction.unwrap_or(**id) == response_id
-        })?;
-        let pending = self.pending.remove(&transaction)?;
-        if let Some(connect_tid) = pending.connect_transaction {
-            return self.receive_connect(
-                tx,
-                source,
-                packet,
-                now,
-                transaction,
-                pending,
-                connect_tid,
-            );
-        }
-        let family = if source.is_ipv4() {
-            UdpFamily::V4
-        } else {
-            UdpFamily::V6
-        };
-        let mut tracker_message = None;
-        let result = if now >= pending.deadline {
-            self.note_timeout(&pending);
-            self.record_endpoint_failure(source, now);
-            Err(UdpFailure::Timeout)
-        } else {
-            match UdpResponse::decode(packet, family) {
-                Ok(UdpResponse::Error(_, message)) => {
-                    self.connections.remove(&source);
-                    self.reset_health(source);
-                    tracker_message = Some(message);
-                    Err(UdpFailure::Tracker)
-                }
-                Ok(response) if pending.matches(&response) => {
-                    self.reset_health(source);
-                    Ok(response)
-                }
-                _ => {
-                    self.record_endpoint_failure(source, now);
-                    Err(UdpFailure::Protocol)
-                }
-            }
-        };
-        self.set_failure(IpFamily::of(source.ip()), result.as_ref().err().copied());
-        let mut pending = pending;
-        let fallback = pending.fallback_after(result.as_ref().err().copied());
-        Some(UdpOutcome {
-            destination: source,
-            transaction,
-            result,
-            tracker_message,
-            fallback,
-        })
-    }
-    #[allow(clippy::too_many_arguments)]
-    fn receive_connect(
-        &mut self,
-        tx: &UdpTx,
-        source: SocketAddr,
-        packet: &[u8],
-        now: Instant,
-        first_tx: u32,
-        first_pending: Pending,
-        connect_tid: u32,
-    ) -> Option<UdpOutcome> {
-        let sibling_ids: Vec<u32> = self
-            .pending
-            .iter()
-            .filter_map(|(&id, p)| {
-                (p.destination == source && p.connect_transaction == Some(connect_tid))
-                    .then_some(id)
-            })
-            .collect();
-        let mut waiters = Vec::with_capacity(1 + sibling_ids.len());
-        waiters.push((first_tx, first_pending));
-        for id in sibling_ids {
-            if let Some(p) = self.pending.remove(&id) {
-                waiters.push((id, p));
-            }
-        }
-        let family = if source.is_ipv4() {
-            UdpFamily::V4
-        } else {
-            UdpFamily::V6
-        };
-        let mut tracker_message: Option<String> = None;
-        let failure = if waiters.first().is_some_and(|(_, p)| now >= p.deadline) {
-            if let Some((_, first)) = waiters.first() {
-                self.note_timeout(first);
-            }
-            self.record_endpoint_failure(source, now);
-            UdpFailure::Timeout
-        } else {
-            match UdpResponse::decode(packet, family) {
-                Ok(UdpResponse::Connect { conn_id, .. }) => {
-                    self.remember_connection(source, conn_id, now);
-                    self.reset_health(source);
-                    let mut send_failures = Vec::new();
-                    for (tx_id, mut waiter) in waiters {
-                        if waiter.send_request(tx, conn_id, tx_id, now) {
-                            self.pending.insert(tx_id, waiter);
-                        } else {
-                            let fallback = waiter.fallback_after(Some(UdpFailure::Send));
-                            send_failures.push(UdpOutcome {
-                                destination: source,
-                                transaction: tx_id,
-                                result: Err(UdpFailure::Send),
-                                tracker_message: None,
-                                fallback,
-                            });
-                        }
-                    }
-                    if send_failures.is_empty() {
-                        return None;
-                    }
-                    self.set_failure(IpFamily::of(source.ip()), Some(UdpFailure::Send));
-                    let mut iter = send_failures.into_iter();
-                    let first = iter.next();
-                    self.deferred_outcomes.extend(iter);
-                    return first;
-                }
-                Ok(UdpResponse::Error(_, message)) => {
-                    self.connections.remove(&source);
-                    self.reset_health(source);
-                    tracker_message = Some(message);
-                    UdpFailure::Tracker
-                }
-                _ => {
-                    self.record_endpoint_failure(source, now);
-                    UdpFailure::Protocol
-                }
-            }
-        };
-        self.set_failure(IpFamily::of(source.ip()), Some(failure));
-        let mut iter = waiters.into_iter().map(|(tx_id, mut waiter)| {
-            let fallback = waiter.fallback_after(Some(failure));
-            UdpOutcome {
-                destination: source,
-                transaction: tx_id,
-                result: Err(failure),
-                tracker_message: tracker_message.clone(),
-                fallback,
-            }
-        });
-        let first = iter.next();
-        self.deferred_outcomes.extend(iter);
-        first
-    }
     pub fn expire(&mut self, now: Instant) -> Vec<UdpOutcome> {
         self.connections.retain(|_, (_, expires)| *expires > now);
         let transactions: Vec<_> = self
@@ -462,9 +214,11 @@ impl UdpTracker {
             .insert(addr, (id, deadline(now, CONNECTION_TTL)));
     }
 }
+mod begin;
 #[path = "tracker_udp/fallback.rs"]
 mod fallback;
 mod pending;
+mod receive;
 #[cfg(test)]
 mod retransmit_tests;
 #[cfg(test)]

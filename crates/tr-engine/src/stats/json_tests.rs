@@ -232,41 +232,17 @@ fn additive_fields_serialize_nonzero_values() -> TestResult {
     ] {
         assert_eq!(v.pointer(ptr).and_then(Value::as_u64), Some(want), "{ptr}");
     }
-    assert_eq!(
-        v.pointer("/discovery/dht_queries_by_kind/3")
-            .and_then(Value::as_u64),
-        Some(4)
-    );
-    assert_eq!(
-        v.pointer("/discovery/tracker_outcomes_by_reason/8")
-            .and_then(Value::as_u64),
-        Some(9)
-    );
-    assert_eq!(
-        v.pointer("/discovery/tracker_latency_gt500_buckets/3")
-            .and_then(Value::as_u64),
-        Some(40)
-    );
-    assert_eq!(
-        v.pointer("/discovery/webseed_errors_by_reason/4")
-            .and_then(Value::as_u64),
-        Some(5)
-    );
-    assert_eq!(
-        v.pointer("/discovery/tracker_latency_ok_ms_buckets/5")
-            .and_then(Value::as_u64),
-        Some(12)
-    );
-    assert_eq!(
-        v.pointer("/discovery/tracker_latency_timeout_ms_buckets/5")
-            .and_then(Value::as_u64),
-        Some(18)
-    );
-    assert_eq!(
-        v.pointer("/network_privacy/http_pool_idle_age_ms_buckets/5")
-            .and_then(Value::as_u64),
-        Some(30)
-    );
+    for (ptr, want) in [
+        ("/discovery/dht_queries_by_kind/3", 4),
+        ("/discovery/tracker_outcomes_by_reason/8", 9),
+        ("/discovery/tracker_latency_gt500_buckets/3", 40),
+        ("/discovery/webseed_errors_by_reason/4", 5),
+        ("/discovery/tracker_latency_ok_ms_buckets/5", 12),
+        ("/discovery/tracker_latency_timeout_ms_buckets/5", 18),
+        ("/network_privacy/http_pool_idle_age_ms_buckets/5", 30),
+    ] {
+        assert_eq!(v.pointer(ptr).and_then(Value::as_u64), Some(want), "{ptr}");
+    }
     Ok(())
 }
 

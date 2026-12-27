@@ -1,11 +1,17 @@
 //! Reuse and retry over in-memory streams, without sockets.
 
+use std::io;
 use std::time::Duration;
+
+use http::HeaderMap;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 
 use super::*;
 use crate::net::bind::BindAddresses;
+use crate::net::dns::DnsSource;
+use crate::net::http_caps::ResponseKind;
+use crate::net::http_client::HttpClient;
 use crate::net::ssrf::SsrfPolicy;
 use crate::seams::{DnsHandle, EnvMode, PrivacyProfile};
 

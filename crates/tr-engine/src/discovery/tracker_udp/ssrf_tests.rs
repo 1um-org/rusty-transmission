@@ -2,6 +2,7 @@ use std::net::SocketAddr;
 use std::time::Instant;
 
 use super::*;
+use crate::net::udp_mux::UdpTx;
 use crate::seams::EnvMode;
 
 #[test]
