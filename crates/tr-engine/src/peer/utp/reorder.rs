@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use bytes::Bytes;
 
-use crate::stats::telemetry::UtpRxDropReason;
+use crate::seams::UtpRxDropReason;
 
 pub const RECEIVE_WINDOW: usize = 256 * 1024;
 pub(super) const MAX_SEQUENCE_WINDOW: usize = 1024;

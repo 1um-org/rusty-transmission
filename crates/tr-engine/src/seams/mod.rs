@@ -4,6 +4,7 @@ mod dns;
 mod env;
 mod hooks;
 mod privacy;
+mod utp_rx_drop_reason;
 
 use std::fs::File;
 use std::io::{self, Read};
@@ -16,6 +17,7 @@ pub use dns::{DNS_CACHE_ENTRIES, DNS_NEG_CACHE_ENTRIES, DNS_NEG_CACHE_TTL, DnsHa
 pub use env::{EnvMode, RngMode, load_local_zone};
 pub use hooks::{HOOK_ENV_KEYS, HOOK_TIMEOUT, HookInvocation, HookMode, HookOutcome};
 pub use privacy::{PrivacyProfile, StorageRoots, ValidatedRootPath};
+pub use utp_rx_drop_reason::UtpRxDropReason;
 
 pub const VERSION: &str = "4.1.4 (0)";
 pub const CLIENT_LTEP_NAME: &str = "Transmission 4.1.4";

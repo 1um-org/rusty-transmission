@@ -1,4 +1,5 @@
 use super::*;
+use crate::seams::UtpRxDropReason;
 
 #[test]
 fn one_expiry_resends_many_packets_but_is_one_event() -> TestResult {

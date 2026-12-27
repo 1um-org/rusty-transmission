@@ -5,7 +5,7 @@ use crate::peer::utp::reorder::{Insert, RECEIVE_WINDOW, ReceiveQueue};
 use crate::peer::utp::send_queue::SendQueue;
 use crate::peer::utp::utp_tests::{frame, header};
 use crate::peer::utp::{Mux, UTP_IN_FLIGHT_LIMIT, UtpMux, UtpTelemetry};
-use crate::stats::telemetry::UtpRxDropReason;
+use crate::seams::UtpRxDropReason;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
