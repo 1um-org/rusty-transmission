@@ -119,24 +119,8 @@ pub(crate) fn submit_hook_outcome(
 }
 
 pub struct MetadataServeDone {
-    pub peer: crate::peer::PeerConnectionId,
-    pub torrent: crate::torrent::TorrentId,
-    pub piece: u32,
-    pub total_size: u32,
+    pub hash: tr_codec::InfoHash,
     pub bytes: Result<Option<bytes::Bytes>, EngineError>,
-}
-
-impl MetadataServeDone {
-    pub fn into_msg(&self) -> tr_codec::wire::ltep::UtMetadata<'_> {
-        match &self.bytes {
-            Ok(Some(data)) => tr_codec::wire::ltep::UtMetadata::Data {
-                piece: self.piece,
-                total_size: self.total_size as usize,
-                data,
-            },
-            _ => tr_codec::wire::ltep::UtMetadata::Reject { piece: self.piece },
-        }
-    }
 }
 
 pub fn can_serve_metadata(entry: &TorrentEntry) -> bool {
@@ -149,49 +133,14 @@ pub fn can_serve_metadata(entry: &TorrentEntry) -> bool {
             .is_some_and(|m| m.is_private)
 }
 
-pub fn prepare_metadata_serve(
-    entry: &TorrentEntry,
-    dir: &ConfinedDir,
-    piece: u32,
-) -> Result<
-    Option<(
-        ConfinedDir,
-        tr_codec::InfoHash,
-        tr_codec::metainfo::TorrentMetainfo,
-        u32,
-    )>,
-    EngineError,
-> {
-    use tr_codec::wire::{MAX_METADATA_SIZE, METADATA_PIECE_SIZE};
-    let Some(meta) =
-        entry.torrent.metainfo.as_ref().filter(|m| {
-            !m.is_private && m.info_dict_size > 0 && m.info_dict_size <= MAX_METADATA_SIZE
-        })
-    else {
-        return Ok(None);
-    };
-    let Ok(total_size) = u32::try_from(meta.info_dict_size) else {
-        return Ok(None);
-    };
-    if (piece as usize) > (meta.info_dict_size - 1) / METADATA_PIECE_SIZE {
-        return Ok(None);
-    }
-    Ok(Some((
-        dir.try_clone()?,
-        entry.torrent.info_hash,
-        meta.clone(),
-        total_size,
-    )))
-}
-
-pub fn read_metadata_piece(
+/// Reads the whole info dictionary of `<hash>.torrent`; `None` when the file cannot supply it.
+pub fn read_info_dict(
     dir: &ConfinedDir,
     hash: tr_codec::InfoHash,
-    meta: &tr_codec::metainfo::TorrentMetainfo,
-    piece: u32,
+    offset: usize,
+    len: usize,
     profile: crate::seams::PrivacyProfile,
 ) -> Result<Option<bytes::Bytes>, EngineError> {
-    use tr_codec::wire::METADATA_PIECE_SIZE;
     let name = format!("{}.torrent", hash.to_hex());
     let opts = crate::disk::FileOpenOptions::new(nix::fcntl::OFlag::O_RDONLY, 0);
     let (file, _) = match dir.open_file(&name, opts, profile) {
@@ -199,14 +148,7 @@ pub fn read_metadata_piece(
         Err(EngineError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
-    let start = (piece as usize).saturating_mul(METADATA_PIECE_SIZE);
-    let len = meta
-        .info_dict_size
-        .saturating_sub(start)
-        .min(METADATA_PIECE_SIZE);
-    let offset = meta.info_dict_offset.saturating_add(start);
-    let end = offset.saturating_add(len);
-    if len == 0 || file.metadata()?.len() < end as u64 {
+    if len == 0 || file.metadata()?.len() < offset.saturating_add(len) as u64 {
         return Ok(None);
     }
     let mut buf = vec![0; len];

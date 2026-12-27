@@ -17,7 +17,7 @@ pub struct DiskPoolStats {
     pub full_rejects: u64,
     pub dropped_skips: u64,
     pub worker_failures: u64,
-    pub jobs_by_kind: [u64; 4],
+    pub jobs_by_kind: [u64; 6],
     pub wait_ms_buckets: [u64; 6],
     pub run_ms_buckets: [u64; 6],
 }
@@ -68,6 +68,8 @@ const fn kind_index(kind: DiskJobKind) -> usize {
         DiskJobKind::Verify => 1,
         DiskJobKind::DurableWrite => 2,
         DiskJobKind::Io => 3,
+        DiskJobKind::Upload => 4,
+        DiskJobKind::Metadata => 5,
     }
 }
 
@@ -220,7 +222,7 @@ mod tests {
         assert!(first.is_ok());
         let s = pool.stats();
         assert_eq!(s.dropped_skips, 1);
-        assert_eq!(s.jobs_by_kind, [1, 0, 0, 0]);
+        assert_eq!(s.jobs_by_kind, [1, 0, 0, 0, 0, 0]);
         assert_eq!(s.run_ms_buckets.iter().sum::<u64>(), 1);
         assert_eq!(s.wait_ms_buckets.iter().sum::<u64>(), 1);
     }

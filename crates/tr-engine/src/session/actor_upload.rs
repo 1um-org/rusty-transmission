@@ -74,7 +74,7 @@ impl SessionActor {
             let (epoch, profile) = (self.work.fd_epoch, self.inbox.config.profile);
             let read_tx = self.work.upload_read_tx.clone();
             let submitted = self.work.disk(
-                DiskJobKind::Read,
+                DiskJobKind::Upload,
                 move || run_upload_batch(batch, layouts, worker, profile),
                 move |res| {
                     let (items, worker) = match res {

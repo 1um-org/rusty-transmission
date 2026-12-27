@@ -93,6 +93,17 @@ pub struct ReactorDiskTelemetry {
     pub hook_nonzero: u64,
     pub upload_read_jobs: u64,
     pub upload_read_bytes: u64,
+    /// Cumulative time of peer batches by step, and batches cut short by their time budget.
+    pub peer_wire_us: u64,
+    pub peer_refill_us: u64,
+    pub peer_flush_us: u64,
+    pub peer_batch_budget_hits: u64,
+    /// Engine commands (RPC): mailbox wait and reactor time.
+    pub commands: u64,
+    pub command_queue_us: u64,
+    pub command_queue_max_us: u64,
+    pub command_exec_us: u64,
+    pub command_exec_max_us: u64,
     pub tick_lag_ms_buckets: [u64; 6],
     pub disk_jobs_by_kind: [u64; 6],
     pub disk_wait_ms_buckets: [u64; 6],
@@ -177,6 +188,10 @@ pub struct SwarmTelemetry {
     pub piece_hash_ok: u64,
     pub piece_hash_fail: u64,
     pub strikes_issued: u64,
+    /// `ut_metadata` pieces sent, their payload bytes, and requests refused.
+    pub metadata_serves: u64,
+    pub metadata_serve_bytes: u64,
+    pub metadata_rejects: u64,
     pub strikes_map_full_drops: u64,
     pub peers_banned: u64,
     pub speed_down_peak_bps: u64,

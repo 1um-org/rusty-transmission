@@ -16,11 +16,23 @@ mod actor_wire_choke;
 #[path = "actor_wire_followup.rs"]
 mod actor_wire_followup;
 use actor_wire_followup::Followups;
+pub(super) use actor_wire_followup::micros;
+
+/// Reactor state for peer work that spans events.
+#[derive(Default)]
+pub(super) struct PeerWork {
+    pub(super) serve: super::actor_verify::serve::MetadataServe,
+    followups: Followups,
+}
 
 use super::actor_dial::{WantPlan, note_block, with_plan};
 use super::{SessionActor, accepts_wire};
 
 impl SessionActor {
+    pub(super) fn accepts_handshake(&self, entry: &crate::torrent::state::TorrentEntry) -> bool {
+        accepts_wire(entry) && !self.inbox.restored.contains(&entry.torrent.id)
+    }
+
     pub(super) fn apply_wire_event(
         &mut self,
         peer: PeerConnectionId,

@@ -18,6 +18,9 @@ use crate::view::session_view::group_get;
 
 use super::{Completion, SessionActor};
 
+#[path = "actor_commands_timing.rs"]
+mod timing;
+
 impl SessionActor {
     pub(super) async fn on_command(&mut self, command: EngineCommand) {
         match command {

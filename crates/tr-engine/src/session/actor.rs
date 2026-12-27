@@ -4,7 +4,6 @@
 
 use super::{EngineEvent, EngineInbox, settings};
 use crate::stats::{proc::sample_proc_self, telemetry::HandlerKind, telemetry::Telemetry};
-use crate::torrent::state::TorrentEntry;
 use crate::{disk::lock::ConfigLock, error::EngineError, log::LogRing};
 use tokio::time::{Instant, sleep_until};
 
@@ -83,6 +82,7 @@ pub(super) struct SessionActor {
     reload_pin: ReloadPin,
     revision: u64,
     removed: RemovedLog,
+    peer_work: actor_wire::PeerWork,
     session_id: String,
     pub(super) telemetry: Telemetry,
     tel_aux: actor_telemetry::TelemetryAux,
@@ -116,6 +116,7 @@ impl SessionActor {
             reload_pin,
             revision: 0,
             removed: RemovedLog::default(),
+            peer_work: actor_wire::PeerWork::default(),
             session_id,
             telemetry,
             tel_aux: actor_telemetry::TelemetryAux::new(now),
@@ -170,9 +171,9 @@ impl SessionActor {
                     res
                 }),
                 command = self.inbox.commands.recv() => {
-                    let Some(command) = command else { break; };
+                    let Some((queued, command)) = command else { break; };
                     timed!(Command, async {
-                        self.on_command(command).await;
+                        self.on_queued_command(queued, command).await;
                         Ok(())
                     })
                 }
@@ -266,6 +267,7 @@ impl SessionActor {
             self.expire_deferred_mutations();
             self.drain_subsystems();
         }
+        self.resume_followups();
         if pulse.rechoke {
             self.rechoke();
         }
@@ -290,10 +292,6 @@ impl SessionActor {
             _ => {}
         }
         Ok(())
-    }
-
-    fn accepts_handshake(&self, entry: &TorrentEntry) -> bool {
-        accepts_wire(entry) && !self.inbox.restored.contains(&entry.torrent.id)
     }
 }
 

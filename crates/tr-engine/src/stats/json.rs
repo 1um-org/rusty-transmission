@@ -161,7 +161,9 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
             verify_completed, verify_cancelled, verify_superseded, verify_bytes_hashed,
             tamper_detected, persist_save_failures, sync_failures_total, preserve_resume_enters,
             preserve_resume_clears, preserve_resume_skips, hook_runs, hook_timeouts, hook_nonzero,
-            upload_read_jobs, upload_read_bytes, handler_wall_max_ms;
+            upload_read_jobs, upload_read_bytes, handler_wall_max_ms, peer_wire_us, peer_refill_us,
+            peer_flush_us, peer_batch_budget_hits, commands, command_queue_us,
+            command_queue_max_us, command_exec_us, command_exec_max_us;
         arr: tick_lag_ms_buckets, disk_jobs_by_kind, disk_wait_ms_buckets, disk_run_ms_buckets,
             io_faults_by_kind, slow_handlers_by_kind;
     );
@@ -184,7 +186,7 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
             peers_banned, speed_down_peak_bps, speed_up_peak_bps, upload_queue_depth_now,
             upload_queue_depth_peak, upload_credit_capped, upload_blocks_served,
             unchoked_peers_now, block_requests_sent, block_requests_cancelled,
-            block_requests_timed_out, peer_snubs;
+            block_requests_timed_out, peer_snubs, metadata_serves, metadata_serve_bytes, metadata_rejects;
         arr: strikes_by_reason, corrupt_bytes_by_source, piece_hash_fail_by_source;
     );
     section!(out, "discovery", telemetry.discovery;

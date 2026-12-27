@@ -207,7 +207,6 @@ async fn reactor_busy_ms_accumulates_sub_millisecond_work_and_48h_rings_export()
     );
     Ok(())
 }
-
 #[tokio::test(start_paused = true)]
 async fn actor_run_loop_records_select_arm_reactor_busy_microseconds() -> R {
     use crate::session::EngineCommand;
@@ -222,7 +221,10 @@ async fn actor_run_loop_records_select_arm_reactor_busy_microseconds() -> R {
         for _ in 0..8 {
             let (tx, rx) = tokio::sync::oneshot::channel();
             cmd_tx
-                .send(EngineCommand::TelemetryJson(Box::default(), tx))
+                .send((
+                    std::time::Instant::now(),
+                    EngineCommand::TelemetryJson(Box::default(), tx),
+                ))
                 .await
                 .map_err(|_| "send")?;
             let _ = rx.await??;

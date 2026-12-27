@@ -106,7 +106,10 @@ impl From<EngineHandleError> for EngineError {
 pub type Reply<T> = oneshot::Sender<Result<T, EngineError>>;
 
 #[derive(Clone)]
-pub struct EngineHandle(mpsc::Sender<EngineCommand>);
+pub struct EngineHandle(mpsc::Sender<QueuedCommand>);
+
+/// A command with the time it entered the mailbox.
+pub type QueuedCommand = (std::time::Instant, EngineCommand);
 
 macro_rules! define_commands {
     ($($method:ident($($arg:ident: $arg_type:ty),*) -> $output:ty => $variant:ident;)*) => {
@@ -149,13 +152,13 @@ define_commands! {
 }
 
 impl EngineHandle {
-    pub fn channel() -> (Self, mpsc::Receiver<EngineCommand>) {
+    pub fn channel() -> (Self, mpsc::Receiver<QueuedCommand>) {
         let (tx, rx) = mpsc::channel(ENGINE_COMMAND_CAPACITY);
         (Self(tx), rx)
     }
     async fn call<T>(&self, cmd: impl FnOnce(Reply<T>) -> EngineCommand) -> Result<T, EngineError> {
         let (tx, rx) = oneshot::channel();
-        self.0.try_send(cmd(tx)).map_err(|error| match error {
+        self.0.try_send((std::time::Instant::now(), cmd(tx))).map_err(|error| match error {
             mpsc::error::TrySendError::Full(_) => EngineHandleError::Busy,
             mpsc::error::TrySendError::Closed(_) => EngineHandleError::Closed,
         })?;
@@ -196,7 +199,7 @@ pub struct EngineInbox {
     pub state: init::StartupState,
     restored: std::collections::BTreeSet<crate::torrent::TorrentId>,
     pub seams: EngineSeams,
-    pub commands: mpsc::Receiver<EngineCommand>,
+    pub commands: mpsc::Receiver<QueuedCommand>,
     pub events: broadcast::Sender<EngineEvent>,
     pub failure: watch::Sender<Option<String>>,
     pub close: oneshot::Receiver<Instant>,

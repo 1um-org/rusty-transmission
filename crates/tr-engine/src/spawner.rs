@@ -84,6 +84,10 @@ pub enum DiskJobKind {
     DurableWrite,
     /// Cancellable lookups and process work.
     Io,
+    /// Block reads for uploads.
+    Upload,
+    /// Info dictionary reads for `ut_metadata` serving.
+    Metadata,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
