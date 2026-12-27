@@ -93,6 +93,7 @@ impl DaemonApp {
             Ok(rpc) => {
                 loaded.warnings.iter().for_each(|line| log::warn!("{line}"));
                 log::info!("Transmission session started");
+                run_helper::warn_low_nofile();
                 logs.flush();
                 let pid = std::process::id();
                 signals::notify(&self.env, &format!("READY=1\nMAINPID={pid}"));

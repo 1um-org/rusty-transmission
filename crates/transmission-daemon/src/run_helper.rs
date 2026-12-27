@@ -229,3 +229,37 @@ mod tests {
         Ok(())
     }
 }
+
+/// Open sockets and files both count against this, so thousands of torrents need headroom.
+const WANTED_NOFILE: u64 = 16_384;
+
+fn nofile_warning(soft: u64) -> Option<String> {
+    (soft < WANTED_NOFILE).then(|| {
+        format!(
+            "Open file limit is {soft}; high torrent counts need at least {WANTED_NOFILE}. \
+             Raise nofile (for containers: --ulimit nofile=65536:65536)."
+        )
+    })
+}
+
+pub(super) fn warn_low_nofile() {
+    match nix::sys::resource::getrlimit(nix::sys::resource::Resource::RLIMIT_NOFILE) {
+        Ok((soft, _hard)) => {
+            if let Some(warning) = nofile_warning(soft) {
+                log::warn!("{warning}");
+            }
+        }
+        Err(error) => log::warn!("Could not read the open file limit: {error}"),
+    }
+}
+
+#[cfg(test)]
+mod nofile_tests {
+    use super::*;
+
+    #[test]
+    fn warns_only_below_the_wanted_limit() {
+        assert!(nofile_warning(1_024).is_some_and(|w| w.contains("nofile=65536:65536")));
+        assert_eq!(nofile_warning(WANTED_NOFILE), None);
+    }
+}
