@@ -88,6 +88,15 @@ pub enum DiskJobKind {
     Upload,
     /// Info dictionary reads for `ut_metadata` serving.
     Metadata,
+    /// Torrent file layout resolution.
+    Layout,
+    /// Process and free-space sampling.
+    Sample,
+}
+
+impl DiskJobKind {
+    /// Number of kinds; `kind as usize` indexes the per-kind counters.
+    pub const COUNT: usize = 8;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

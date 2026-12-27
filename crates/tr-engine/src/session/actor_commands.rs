@@ -183,7 +183,7 @@ impl SessionActor {
         }
         let cfg = self.inbox.config.clone();
         let _ = self.work.disk(
-            DiskJobKind::Read,
+            DiskJobKind::Sample,
             move || crate::session::cmd_torrent::free_space(&cfg, &path),
             move |result| Completion::Space(reply, result.and_then(std::convert::identity)),
         );

@@ -8,12 +8,6 @@ use crate::session::actor::{Network, SessionActor};
 use crate::stats::telemetry::{MetaSnapshot, ProcessTelemetry, Telemetry};
 use crate::torrent::{TorrentState, state::is_done};
 
-pub(super) fn add(dst: &mut [u64], src: &[u64]) {
-    for (d, s) in dst.iter_mut().zip(src) {
-        *d = d.saturating_add(*s);
-    }
-}
-
 pub(in crate::session) fn add1(slot: &mut u64, n: u64) {
     *slot = slot.saturating_add(n);
 }
@@ -190,8 +184,9 @@ impl SessionActor {
         add1(&mut t.block_cache_misses, cache_deltas.misses);
         add1(&mut t.block_cache_evictions, cache_deltas.evictions);
         t.block_pool_spare_bytes = spare_bytes;
-        t.disk_jobs_by_kind = [0; 6];
-        add(&mut t.disk_jobs_by_kind, &pool.jobs_by_kind);
+        t.disk_jobs_by_kind = pool.jobs_by_kind;
+        t.disk_wait_ms_by_kind = pool.wait_ms_by_kind;
+        t.disk_run_ms_by_kind = pool.run_ms_by_kind;
         (t.disk_wait_ms_buckets, t.disk_run_ms_buckets) =
             (pool.wait_ms_buckets, pool.run_ms_buckets);
     }

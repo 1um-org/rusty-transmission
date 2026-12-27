@@ -68,6 +68,7 @@ pub struct ReactorDiskTelemetry {
     pub disk_pool_full_rejects: u64,
     pub disk_pool_throttled_trips: u64,
     pub disk_pool_throttled_ms: u64,
+    pub disk_pool_throttled_us: u64,
     pub disk_dropped_skips: u64,
     /// Blocking disk tasks that panicked or were cancelled before returning.
     pub disk_worker_failures: u64,
@@ -105,7 +106,12 @@ pub struct ReactorDiskTelemetry {
     pub command_exec_us: u64,
     pub command_exec_max_us: u64,
     pub tick_lag_ms_buckets: [u64; 6],
-    pub disk_jobs_by_kind: [u64; 6],
+    /// 0=other read, 1=verify, 2=durable write (writes and fsync), 3=io, 4=upload read,
+    /// 5=metadata read, 6=layout, 7=sample.
+    pub disk_jobs_by_kind: [u64; 8],
+    /// Latency buckets for each of those kinds, emitted as one flat kind-major array.
+    pub disk_wait_ms_by_kind: [[u64; 6]; 8],
+    pub disk_run_ms_by_kind: [[u64; 6]; 8],
     pub disk_wait_ms_buckets: [u64; 6],
     pub disk_run_ms_buckets: [u64; 6],
     pub io_faults_by_kind: [u64; 4],

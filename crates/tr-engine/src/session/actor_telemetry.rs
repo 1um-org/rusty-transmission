@@ -19,6 +19,8 @@ use crate::torrent::TorrentId;
 
 #[path = "actor_telemetry_sync.rs"]
 pub(super) mod sync;
+#[path = "actor_telemetry_throttle.rs"]
+mod throttle;
 use sync::add1;
 
 /// Minimum spacing between non-forced `/proc/self` samples.
@@ -54,8 +56,12 @@ impl TelemetryAux {
     }
 }
 
+fn us_since(since: Instant) -> u64 {
+    u64::try_from(Instant::now().saturating_duration_since(since).as_micros()).unwrap_or(u64::MAX)
+}
+
 fn ms_since(since: Instant) -> u64 {
-    u64::try_from(Instant::now().saturating_duration_since(since).as_millis()).unwrap_or(u64::MAX)
+    us_since(since) / 1000
 }
 
 impl SessionActor {
@@ -160,21 +166,6 @@ impl SessionActor {
         }
     }
 
-    /// Records wire-pool throttle edges exactly: a trip on entry, elapsed ms on exit.
-    #[inline(never)]
-    pub(super) fn set_pool_throttled(&mut self, throttled: bool) {
-        if self.work.pool_throttled == throttled {
-            return;
-        }
-        self.work.pool_throttled = throttled;
-        if throttled {
-            self.tel_aux.throttle_since = Some(Instant::now());
-            add1(&mut self.tel().disk_pool_throttled_trips, 1);
-        } else if let Some(since) = self.tel_aux.throttle_since.take() {
-            add1(&mut self.tel().disk_pool_throttled_ms, ms_since(since));
-        }
-    }
-
     /// Schedules one coalesced, off-reactor `/proc/self` sample (<= 1/s unless forced).
     #[inline(never)]
     pub(super) fn schedule_proc_sample(&mut self, force: bool) {
@@ -188,7 +179,7 @@ impl SessionActor {
         let job = |r: Result<ProcSample, _>| Completion::ProcSample(r.ok());
         if self
             .work
-            .disk(DiskJobKind::Read, sample_proc_self, job)
+            .disk(DiskJobKind::Sample, sample_proc_self, job)
             .is_ok()
         {
             self.tel_aux.proc_sampling = true;
@@ -273,11 +264,12 @@ impl SessionActor {
         self.drain_subsystems();
         let meta = self.meta_snapshot();
         // Report a still-open throttle interval without committing it twice later.
-        let open_ms = self.tel_aux.throttle_since.map_or(0, ms_since);
-        let committed = self.tel().disk_pool_throttled_ms;
-        self.tel().disk_pool_throttled_ms = committed.saturating_add(open_ms);
+        let open = self.tel_aux.throttle_since.map_or(0, us_since);
+        let committed = self.tel().disk_pool_throttled_us;
+        self.add_throttled(open);
         let out = json::to_json(&self.telemetry, &meta, rpc);
-        self.tel().disk_pool_throttled_ms = committed;
+        self.tel().disk_pool_throttled_us = committed;
+        self.add_throttled(0);
         out
     }
 }

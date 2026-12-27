@@ -74,6 +74,7 @@ macro_rules! section {
     ($out:ident, $name:literal, $src:expr;
         $(bool: $($b:ident),*;)?
         $(u32: $($u:ident),*;)?
+        $(flat: $($f:ident),*;)?
         num: $($n:ident),*;
         arr: $($a:ident),*;
     ) => {
@@ -82,7 +83,10 @@ macro_rules! section {
             $name,
             &[$($(stringify!($b),)*)? $($(stringify!($u),)*)? $(stringify!($n)),*],
             &[$($(u64::from($src.$b),)*)? $($(u64::from($src.$u),)*)? $($src.$n),*],
-            &[$((stringify!($a), $src.$a.as_slice())),*],
+            &[
+                $((stringify!($a), $src.$a.as_slice()),)*
+                $($((stringify!($f), $src.$f.as_flattened()),)*)?
+            ],
         );
     };
 }
@@ -154,8 +158,10 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
         arr: rss_kib_48h_min, rss_kib_48h_max;
     );
     section!(out, "reactor_disk", telemetry.reactor_disk;
+        flat: disk_wait_ms_by_kind, disk_run_ms_by_kind;
         num: tick_lag_max_ms, reactor_busy_ms, disk_queue_depth_now, disk_queue_depth_peak,
             disk_pool_full_rejects, disk_pool_throttled_trips, disk_pool_throttled_ms,
+            disk_pool_throttled_us,
             disk_dropped_skips, disk_worker_failures, block_cache_bytes_now, block_cache_bytes_peak, block_cache_hits,
             block_cache_misses, block_cache_evictions, block_pool_spare_bytes, verify_enqueued,
             verify_completed, verify_cancelled, verify_superseded, verify_bytes_hashed,

@@ -162,7 +162,7 @@ impl SessionActor {
                 continue;
             };
             let submitted = self.work.disk(
-                DiskJobKind::Read,
+                DiskJobKind::Layout,
                 move || resolve_layout(spec, profile),
                 move |res| Completion::Layout(id, epoch, res.and_then(std::convert::identity)),
             );

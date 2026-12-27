@@ -17,7 +17,10 @@ pub struct DiskPoolStats {
     pub full_rejects: u64,
     pub dropped_skips: u64,
     pub worker_failures: u64,
-    pub jobs_by_kind: [u64; 6],
+    pub jobs_by_kind: [u64; DiskJobKind::COUNT],
+    /// The latency buckets above, split by `DiskJobKind`.
+    pub wait_ms_by_kind: [[u64; 6]; DiskJobKind::COUNT],
+    pub run_ms_by_kind: [[u64; 6]; DiskJobKind::COUNT],
     pub wait_ms_buckets: [u64; 6],
     pub run_ms_buckets: [u64; 6],
 }
@@ -43,6 +46,8 @@ pub(super) struct BlockingPool {
     pub(super) active: usize,
     joins: JoinSet<JobSample>,
     stats: DiskPoolStats,
+    /// Uploads started ahead of the queued verify at the front.
+    verify_skips: u8,
 }
 
 const fn bucket(ms: u64) -> usize {
@@ -62,17 +67,6 @@ fn bump(buckets: &mut [u64; 6], ms: u64) {
     }
 }
 
-const fn kind_index(kind: DiskJobKind) -> usize {
-    match kind {
-        DiskJobKind::Read => 0,
-        DiskJobKind::Verify => 1,
-        DiskJobKind::DurableWrite => 2,
-        DiskJobKind::Io => 3,
-        DiskJobKind::Upload => 4,
-        DiskJobKind::Metadata => 5,
-    }
-}
-
 impl BlockingPool {
     pub(super) fn new(limit: usize, capacity: usize) -> Self {
         Self {
@@ -82,6 +76,7 @@ impl BlockingPool {
             active: 0,
             joins: JoinSet::new(),
             stats: DiskPoolStats::default(),
+            verify_skips: 0,
         }
     }
 
@@ -142,7 +137,13 @@ impl BlockingPool {
         }
         bump(&mut self.stats.wait_ms_buckets, sample.wait_ms);
         bump(&mut self.stats.run_ms_buckets, sample.run_ms);
-        if let Some(n) = self.stats.jobs_by_kind.get_mut(kind_index(sample.kind)) {
+        if let Some(b) = self.stats.wait_ms_by_kind.get_mut(sample.kind as usize) {
+            bump(b, sample.wait_ms);
+        }
+        if let Some(b) = self.stats.run_ms_by_kind.get_mut(sample.kind as usize) {
+            bump(b, sample.run_ms);
+        }
+        if let Some(n) = self.stats.jobs_by_kind.get_mut(sample.kind as usize) {
             *n = n.saturating_add(1);
         }
     }
@@ -153,13 +154,28 @@ impl BlockingPool {
         }
     }
 
+    /// FIFO, except that queued uploads go before a queued verify, at most eight times in a row.
+    fn next_job(&mut self) -> Option<QueuedJob> {
+        if self.pending.front()?.kind == DiskJobKind::Verify {
+            let upload = |job: &QueuedJob| job.kind == DiskJobKind::Upload;
+            if self.verify_skips < 8
+                && let Some(at) = self.pending.iter().position(upload)
+            {
+                self.verify_skips += 1;
+                return self.pending.remove(at);
+            }
+            self.verify_skips = 0;
+        }
+        self.pending.pop_front()
+    }
+
     pub(super) fn pump(&mut self) {
         self.reap();
         let Ok(handle) = Handle::try_current() else {
             return;
         };
         while self.active < self.limit {
-            let Some(job) = self.pending.pop_front() else {
+            let Some(job) = self.next_job() else {
                 break;
             };
             let (run, kind, queued) = (job.run, job.kind, job.queued);
@@ -222,9 +238,37 @@ mod tests {
         assert!(first.is_ok());
         let s = pool.stats();
         assert_eq!(s.dropped_skips, 1);
-        assert_eq!(s.jobs_by_kind, [1, 0, 0, 0, 0, 0]);
+        assert_eq!(s.jobs_by_kind, [1, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(s.run_ms_buckets.iter().sum::<u64>(), 1);
         assert_eq!(s.wait_ms_buckets.iter().sum::<u64>(), 1);
+    }
+
+    #[tokio::test]
+    async fn uploads_pass_a_queued_verify_but_cannot_starve_it() {
+        use DiskJobKind::{Upload, Verify};
+        let mut pool = BlockingPool::new(1, 32);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let gate = pool.try_submit(DiskJobKind::Read, || {
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        });
+        let kinds = [Verify].into_iter().chain([Upload; 10]);
+        let kept: Vec<_> = kinds
+            .map(|kind| {
+                let tx = tx.clone();
+                pool.try_submit(kind, move || {
+                    let _ = tx.send(kind);
+                })
+            })
+            .collect();
+        while pool.wait_next().await || !pool.pending.is_empty() {
+            pool.pump();
+        }
+        assert!(gate.is_ok() && kept.iter().all(Result::is_ok));
+        let ran: Vec<_> = rx.try_iter().collect();
+        assert_eq!(ran.iter().position(|k| *k == Verify), Some(8));
+        let s = pool.stats();
+        let runs = |kind: DiskJobKind| s.run_ms_by_kind.get(kind as usize).map(|b| b.iter().sum());
+        assert_eq!((runs(Upload), runs(Verify)), (Some(10u64), Some(1u64)));
     }
 
     #[tokio::test]
