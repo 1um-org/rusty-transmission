@@ -192,8 +192,10 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
             utp_buffered_bytes_now, utp_buffered_bytes_peak, disconnects_redundant_seed,
             disconnects_limit_refusal, disconnects_eviction, disconnects_metadata_reset,
             retries_after_redundant_seed, repeat_retries_after_redundant_seed, utp_rto_events,
-            utp_mtu_probe_failures;
-        arr: peers_by_source, peer_disconnects_by_reason;
+            utp_mtu_probe_failures, plain_failed;
+        arr: peers_by_source, peer_disconnects_by_reason, mse_failed_by_reason,
+            plain_failed_by_reason, utp_rx_drops_by_reason, peer_session_duration_ms_buckets,
+            peer_redials_by_reason, pre_admission_rejects_by_reason;
     );
     section!(out, "swarm", telemetry.swarm;
         num: downloaded_bytes, uploaded_bytes, corrupt_bytes, dup_block_bytes,

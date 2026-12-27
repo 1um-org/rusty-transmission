@@ -9,6 +9,7 @@ use crate::peer::utp::send_queue::SentPacket;
 const KEEPALIVE_MS: u64 = 29_000;
 const ZERO_WINDOW_MS: u64 = 15_000;
 const MAX_SEND_PER_TICK: usize = 32;
+const MAX_RTO_RESENDS_PER_TICK: usize = 2;
 
 impl Connection {
     pub(in crate::peer::utp) fn issue_ack(
@@ -167,31 +168,28 @@ impl Connection {
         room: usize,
         rto: u64,
     ) -> Outcome {
-        let mut timed_out = false;
-        for _ in 0..MAX_SEND_PER_TICK {
-            let position = self
-                .tx
-                .sent
-                .iter()
-                .position(|packet| packet.fast_resend || now.saturating_sub(packet.at) >= rto);
-            let Some((index, packet)) =
-                position.and_then(|index| self.tx.sent.get(index).map(|packet| (index, packet)))
-            else {
+        let mut sent_total = 0usize;
+        while sent_total < MAX_SEND_PER_TICK {
+            let Some(index) = self.tx.sent.iter().position(|packet| packet.fast_resend) else {
                 break;
             };
-            let (kind, seq, payload, fast, probe) = (
+            let Some(packet) = self.tx.sent.get(index) else {
+                break;
+            };
+            let max_tries = if packet.kind == PacketKind::Syn { 2 } else { 4 };
+            if packet.tries >= max_tries {
+                return Outcome::TimedOut;
+            }
+            let (kind, seq, payload, probe) = (
                 packet.kind,
                 packet.seq,
                 packet.payload.clone(),
-                packet.fast_resend,
                 packet.mtu_probe,
             );
-            if packet.tries >= if kind == PacketKind::Syn { 2 } else { 4 } {
-                return Outcome::TimedOut;
-            }
             if self.send(udp, kind, seq, &payload, now, room).is_none() {
-                break;
+                return Outcome::Active;
             }
+            sent_total += 1;
             if let Some(packet) = self.tx.sent.get_mut(index) {
                 packet.at = now;
                 packet.tries += 1;
@@ -201,15 +199,37 @@ impl Connection {
             if probe {
                 tel.mtu_probe_failures = tel.mtu_probe_failures.saturating_add(1);
                 self.mtu.failed(payload.len() + HEADER_LEN);
-            } else if fast {
+            } else {
                 tel.fast_resend = tel.fast_resend.saturating_add(1);
                 self.congestion.loss(now);
-            } else {
-                tel.rto = tel.rto.saturating_add(1);
-                timed_out = true;
             }
         }
-        if timed_out
+
+        let mut expired: Vec<(u64, usize)> = self
+            .tx
+            .sent
+            .iter()
+            .enumerate()
+            .filter(|(_, packet)| now.saturating_sub(packet.at) >= rto)
+            .map(|(index, packet)| (packet.at, index))
+            .collect();
+        if expired.is_empty() {
+            return Outcome::Active;
+        }
+        let mut has_non_probe = false;
+        for &(_, index) in &expired {
+            let Some(packet) = self.tx.sent.get(index) else {
+                continue;
+            };
+            let max_tries = if packet.kind == PacketKind::Syn { 2 } else { 4 };
+            if packet.tries >= max_tries {
+                return Outcome::TimedOut;
+            }
+            if !packet.mtu_probe {
+                has_non_probe = true;
+            }
+        }
+        if has_non_probe
             && self
                 .last_timeout_at
                 .is_none_or(|at| now.saturating_sub(at) >= rto)
@@ -218,6 +238,34 @@ impl Connection {
             self.last_timeout_at = Some(now);
             self.congestion
                 .timeout(self.mtu.candidate() - HEADER_LEN, now);
+        }
+
+        expired.sort_unstable();
+        let rto_cap = MAX_RTO_RESENDS_PER_TICK.min(MAX_SEND_PER_TICK.saturating_sub(sent_total));
+        for (_, index) in expired.into_iter().take(rto_cap) {
+            let Some(packet) = self.tx.sent.get(index) else {
+                continue;
+            };
+            let (kind, seq, payload, probe) = (
+                packet.kind,
+                packet.seq,
+                packet.payload.clone(),
+                packet.mtu_probe,
+            );
+            if self.send(udp, kind, seq, &payload, now, room).is_none() {
+                break;
+            }
+            if let Some(packet) = self.tx.sent.get_mut(index) {
+                packet.at = now;
+                packet.tries += 1;
+                packet.mtu_probe = false;
+            }
+            if probe {
+                tel.mtu_probe_failures = tel.mtu_probe_failures.saturating_add(1);
+                self.mtu.failed(payload.len() + HEADER_LEN);
+            } else {
+                tel.rto = tel.rto.saturating_add(1);
+            }
         }
         Outcome::Active
     }

@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, VecDeque};
 
 use bytes::Bytes;
 
+use crate::stats::telemetry::UtpRxDropReason;
+
 pub const RECEIVE_WINDOW: usize = 256 * 1024;
 pub(super) const MAX_SEQUENCE_WINDOW: usize = 1024;
 const MAX_OOO_SMALL_PACKETS: usize = 64;
@@ -44,7 +46,7 @@ pub(super) enum Insert {
     /// Benign: already received, ended, or an empty/redundant packet.
     Duplicate,
     /// Valid packet discarded for lack of window, room or reorder slots.
-    Dropped,
+    Dropped(UtpRxDropReason),
 }
 
 pub(super) struct ReceiveQueue {
@@ -114,12 +116,15 @@ impl ReceiveQueue {
         {
             return Insert::Duplicate;
         }
-        if ahead >= MAX_SEQUENCE_WINDOW || payload.len() > self.window().min(global_room) {
-            return Insert::Dropped;
+        if ahead >= MAX_SEQUENCE_WINDOW || payload.len() > self.window() {
+            return Insert::Dropped(UtpRxDropReason::Window);
+        }
+        if payload.len() > global_room {
+            return Insert::Dropped(UtpRxDropReason::Space);
         }
         if seq != self.next {
             if self.pending.len() >= MAX_OOO_PACKETS {
-                return Insert::Dropped;
+                return Insert::Dropped(UtpRxDropReason::Reorder);
             }
             if payload.len() < SMALL_OOO_PAYLOAD
                 && self
@@ -129,7 +134,7 @@ impl ReceiveQueue {
                     .count()
                     >= MAX_OOO_SMALL_PACKETS
             {
-                return Insert::Dropped;
+                return Insert::Dropped(UtpRxDropReason::Reorder);
             }
         }
         if fin && self.fin.is_none() {

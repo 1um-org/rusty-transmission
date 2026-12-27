@@ -1,7 +1,7 @@
 //! Folds a `PeerTelemetryDelta` into the cumulative snapshot.
 
 use super::{PeerTelemetryDelta, add};
-use crate::stats::telemetry::Telemetry;
+use crate::stats::telemetry::{Telemetry, add_all};
 
 impl PeerTelemetryDelta {
     pub fn drain_into(&mut self, out: &mut Telemetry, tcp_now: usize, utp_now: usize) {
@@ -34,16 +34,13 @@ impl PeerTelemetryDelta {
         let all = first.saturating_add(repeat);
         add(&mut t.retries_after_redundant_seed, all);
         add(&mut t.repeat_retries_after_redundant_seed, repeat);
-        for (dst, n) in t.peers_by_source.iter_mut().zip(self.by_source) {
-            add(dst, n);
-        }
-        for (dst, n) in t
-            .peer_disconnects_by_reason
-            .iter_mut()
-            .zip(self.disconnects)
-        {
-            add(dst, n);
-        }
+        add_all(&mut t.peers_by_source, &self.by_source);
+        add_all(&mut t.peer_disconnects_by_reason, &self.disconnects);
+        let durations = &self.session_duration_buckets;
+        add_all(&mut t.peer_session_duration_ms_buckets, durations);
+        add_all(&mut t.peer_redials_by_reason, &self.redials);
+        let rejects = &self.pre_admission_rejects;
+        add_all(&mut t.pre_admission_rejects_by_reason, rejects);
         d!(s.endgame_blocks, endgame_blocks);
         d!(s.dup_block_bytes, dup_block_bytes);
         d!(s.dup_completed_block_bytes, dup_completed_block_bytes);
@@ -51,20 +48,8 @@ impl PeerTelemetryDelta {
         d!(s.corrupt_bytes, corrupt_bytes);
         d!(s.piece_hash_ok, hash_ok);
         d!(s.piece_hash_fail, hash_fail);
-        for (dst, n) in s
-            .corrupt_bytes_by_source
-            .iter_mut()
-            .zip(self.corrupt_by_source)
-        {
-            add(dst, n);
-        }
-        for (dst, n) in s
-            .piece_hash_fail_by_source
-            .iter_mut()
-            .zip(self.hash_fail_by_source)
-        {
-            add(dst, n);
-        }
+        add_all(&mut s.corrupt_bytes_by_source, &self.corrupt_by_source);
+        add_all(&mut s.piece_hash_fail_by_source, &self.hash_fail_by_source);
         d!(s.downloaded_bytes, down_bytes);
         d!(s.uploaded_bytes, up_bytes);
         d!(s.upload_credit_capped, upload_credit_capped);

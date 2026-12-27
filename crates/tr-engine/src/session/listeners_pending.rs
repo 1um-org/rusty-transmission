@@ -67,6 +67,8 @@ pub struct PendingHandshakes<T> {
     outbound: usize,
     per_ip: BTreeMap<IpAddr, usize>,
     dialing: BTreeSet<DialKey>,
+    utp_dial_started: BTreeMap<UtpConnectionId, (InfoHash, PeerAddr, Instant)>,
+    utp_staggered_tcp: BTreeSet<UtpConnectionId>,
     failed: Vec<(DialKey, bool)>,
     retries: Vec<HandshakeRetry>,
     closed_utp: Vec<UtpConnectionId>,
@@ -85,6 +87,8 @@ impl<T: Send + 'static> Default for PendingHandshakes<T> {
             outbound,
             per_ip: BTreeMap::new(),
             dialing: BTreeSet::new(),
+            utp_dial_started: BTreeMap::new(),
+            utp_staggered_tcp: BTreeSet::new(),
             failed: Vec::new(),
             retries: Vec::new(),
             closed_utp: Vec::new(),
@@ -113,12 +117,62 @@ impl<T: Send + 'static> PendingHandshakes<T> {
         !self.is_full_for(is_inbound) && self.per_ip.get(&ip).copied().unwrap_or(0) < PENDING_PER_IP
     }
 
+    pub fn has_pending_ip(&self, ip: IpAddr) -> bool {
+        self.per_ip.get(&ip).copied().unwrap_or(0) > 0
+    }
+
+    pub(crate) fn has_outbound_ip(&self, hash: InfoHash, ip: IpAddr) -> bool {
+        self.dialing.iter().any(|&(h, a)| h == hash && a.ip() == ip)
+    }
+
     pub(crate) fn can_start_outbound(&mut self, key: DialKey) -> bool {
-        self.can_accept_peer(key.1.ip(), false) && !self.dialing.contains(&key)
+        self.can_accept_peer(key.1.ip(), false)
+            && !self.dialing.contains(&key)
+            && !self.has_outbound_ip(key.0, key.1.ip())
     }
 
     pub(crate) fn has_outbound(&self, key: &DialKey) -> bool {
         self.dialing.contains(key)
+    }
+
+    pub(crate) fn note_utp_dial_started(
+        &mut self,
+        id: UtpConnectionId,
+        hash: InfoHash,
+        peer: PeerAddr,
+        started: Instant,
+    ) {
+        self.utp_dial_started.insert(id, (hash, peer, started));
+        self.utp_staggered_tcp.remove(&id);
+    }
+
+    pub(crate) fn clear_utp_dial(&mut self, id: &UtpConnectionId) {
+        self.utp_dial_started.remove(id);
+        self.utp_staggered_tcp.remove(id);
+    }
+
+    pub(crate) fn due_utp_staggered_dials(
+        &mut self,
+        waiting: &BTreeMap<UtpConnectionId, (InfoHash, PeerAddr, bool)>,
+        now: Instant,
+        delay: Duration,
+    ) -> Vec<(UtpConnectionId, InfoHash, PeerAddr)> {
+        self.utp_dial_started
+            .retain(|id, _| waiting.get(id).is_some_and(|&(_, _, conn)| !conn));
+        self.utp_staggered_tcp
+            .retain(|id| self.utp_dial_started.contains_key(id));
+        let mut due = Vec::new();
+        for (&id, &(hash, peer, started)) in &self.utp_dial_started {
+            if !self.utp_staggered_tcp.contains(&id)
+                && now.saturating_duration_since(started) >= delay
+            {
+                due.push((id, hash, peer));
+            }
+        }
+        for &(id, _, _) in &due {
+            self.utp_staggered_tcp.insert(id);
+        }
+        due
     }
 
     pub(crate) fn take_failed(&mut self) -> Vec<(DialKey, bool)> {
@@ -292,6 +346,8 @@ impl<T: Send + 'static> PendingHandshakes<T> {
         self.drain_released();
         self.per_ip.clear();
         self.dialing.clear();
+        self.utp_dial_started.clear();
+        self.utp_staggered_tcp.clear();
         self.failed.clear();
         self.retries.clear();
         self.closed_utp.clear();

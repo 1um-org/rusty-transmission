@@ -26,7 +26,7 @@ use crate::peer::handshake::mse::{DhPool, HandshakeFeedback};
 use crate::peer::{
     PeerAddr, PeerConnection, PeerConnectionId, PeerDirection, PeerSource, TransportKind,
 };
-use crate::stats::telemetry::DisconnectReason;
+use crate::stats::telemetry::{PreAdmissionRejectReason, RedialReason};
 use crate::torrent::TorrentId;
 
 pub const DEFAULT_GLOBAL_PEER_LIMIT: usize = 200;
@@ -61,7 +61,9 @@ pub struct Candidate {
     pub last_attempt_sec: i64,
     pub banned: bool,
     pub fail_count: u8,
+    pub utp_capable: Option<bool>,
     timed_out: bool,
+    last_redial: Option<(i64, RedialReason)>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -75,6 +77,7 @@ pub struct SwarmState {
     pub strikes: StrikeMap,
     dial_cursor: Option<SocketAddr>,
     seed_cooldowns: BTreeMap<SocketAddr, SeedCooldown>,
+    short_session_backoff: BTreeMap<SocketAddr, (u8, Option<i64>)>,
 }
 
 #[derive(Debug, Default)]
@@ -88,6 +91,7 @@ pub struct PeerManager {
     swarm_cursor: Option<TorrentId>,
     by_conn: BTreeMap<PeerConnectionId, TorrentId>,
     next_id: u64,
+    last_now_sec: Option<i64>,
     tele: PeerTelemetryDelta,
     pub hs_aux: HandshakeAux,
 }
@@ -108,6 +112,24 @@ impl PeerManager {
     }
     pub fn telemetry_mut(&mut self) -> &mut PeerTelemetryDelta {
         &mut self.tele
+    }
+    pub fn note_pre_admission_reject(&mut self, reason: PreAdmissionRejectReason) {
+        self.tele.record_pre_admission_reject(reason);
+    }
+    pub fn set_candidate_utp_capable(&mut self, tor: TorrentId, addr: SocketAddr, utp: bool) {
+        if let Some(c) = self
+            .swarms
+            .get_mut(&tor)
+            .and_then(|s| s.candidates.get_mut(&addr))
+        {
+            c.utp_capable = Some(utp);
+        }
+    }
+    pub fn candidate_utp_capable(&self, tor: TorrentId, addr: SocketAddr) -> Option<bool> {
+        self.swarms
+            .get(&tor)
+            .and_then(|s| s.candidates.get(&addr))
+            .and_then(|c| c.utp_capable)
     }
     pub fn swarm(&self, tor: TorrentId) -> Option<&SwarmState> {
         self.swarms.get(&tor)
@@ -150,9 +172,10 @@ impl PeerManager {
 
     pub fn reset_candidates(&mut self, tor: TorrentId) {
         if let Some(s) = self.swarms.get_mut(&tor) {
-            s.candidates
-                .values_mut()
-                .for_each(|c| (c.last_attempt_sec, c.fail_count, c.timed_out) = (0, 0, false));
+            s.candidates.values_mut().for_each(|c| {
+                (c.last_attempt_sec, c.fail_count, c.timed_out) = (0, 0, false);
+                c.last_redial = None;
+            });
         }
     }
 
@@ -202,7 +225,9 @@ impl PeerManager {
             last_attempt_sec,
             banned,
             fail_count,
+            utp_capable: None,
             timed_out,
+            last_redial: None,
         };
         s.candidates.insert(addr, c);
         Ok(true)
@@ -218,27 +243,31 @@ impl PeerManager {
     ) -> Result<PeerConnection, EngineError> {
         let peer = self.validate(addr, bl).inspect_err(|e| {
             if matches!(e, EngineError::PrivacyBlocked(m) if m == counts::BLOCKED_MSG) {
-                self.tele.record_disconnect(DisconnectReason::Banned);
+                self.tele
+                    .record_pre_admission_reject(PreAdmissionRejectReason::BannedOrBlocked);
             }
         })?;
         let full_g = self.by_conn.len() >= self.global_limit;
         let id = PeerConnectionId(self.next_id);
         let Some(s) = self.swarms.get_mut(&tor) else {
             self.tele
-                .record_disconnect(DisconnectReason::StopOrShutdown);
+                .record_pre_admission_reject(PreAdmissionRejectReason::UnavailableTorrent);
             return Err(io_err(ErrorKind::NotFound, "unknown torrent"));
         };
         if full_g || s.connected.len() >= s.peer_limit {
-            self.tele.record_disconnect(DisconnectReason::ChokeOrLimit);
+            self.tele
+                .record_pre_admission_reject(PreAdmissionRejectReason::LimitRefusal);
             self.tele.note_limit_refusal();
             return Err(io_err(ErrorKind::Other, "peer limit reached"));
         }
         if s.candidates.get(&addr).is_some_and(|c| c.banned) || s.strikes.is_banned(addr.ip()) {
-            self.tele.record_disconnect(DisconnectReason::Banned);
+            self.tele
+                .record_pre_admission_reject(PreAdmissionRejectReason::BannedOrBlocked);
             return Err(EngineError::PrivacyBlocked("peer banned".into()));
         }
         if has_ip(s, addr.ip()) {
-            self.tele.record_disconnect(DisconnectReason::Duplicate);
+            self.tele
+                .record_pre_admission_reject(PreAdmissionRejectReason::DuplicateIp);
             return Err(io_err(ErrorKind::AlreadyExists, "duplicate IP"));
         }
         let conn = PeerConnection {
@@ -257,9 +286,6 @@ impl PeerManager {
             PeerDirection::Inbound => PeerSource::Incoming,
             PeerDirection::Outbound => out_src(),
         };
-        if let Some(c) = s.candidates.get_mut(&addr) {
-            (c.fail_count, c.timed_out) = (0, false);
-        }
         s.ever_from.record(src);
         s.connected.insert(id, conn);
         (self.next_id, _) = (id.0.saturating_add(1), self.by_conn.insert(id, tor));

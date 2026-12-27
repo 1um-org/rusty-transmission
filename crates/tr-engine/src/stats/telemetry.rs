@@ -12,34 +12,19 @@ pub use process::{MetaSnapshot, ProcessTelemetry, build_commit, sanitize_build_c
 mod discovery_counters;
 pub use discovery_counters::{DiscoveryTelemetry, NetworkPrivacyTelemetry};
 
+#[path = "telemetry_reasons.rs"]
+mod reasons;
+pub use reasons::{
+    CorruptSource, DisconnectReason, HandshakeFailReason, PreAdmissionRejectReason, RedialReason,
+    UtpRxDropReason,
+};
+
 pub const TELEMETRY_SCHEMA_VERSION: u32 = 2;
 
-/// Who supplied a failed piece; the discriminant indexes the `*_by_source` arrays.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(usize)]
-pub enum CorruptSource {
-    Peer = 0,
-    Webseed = 1,
-    /// Several sources, or one that is no longer known.
-    Mixed = 2,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(usize)]
-pub enum DisconnectReason {
-    IdleTimeout = 0,
-    RemoteEof = 1,
-    IoError = 2,
-    ProtocolError = 3,
-    ChokeOrLimit = 4,
-    Banned = 5,
-    Duplicate = 6,
-    StopOrShutdown = 7,
-}
-
-impl DisconnectReason {
-    pub const fn index(self) -> usize {
-        self as usize
+/// Saturating element-wise `dst += src`.
+pub(crate) fn add_all(dst: &mut [u64], src: &[u64]) {
+    for (slot, n) in dst.iter_mut().zip(src) {
+        *slot = slot.saturating_add(*n);
     }
 }
 
@@ -182,6 +167,19 @@ pub struct TransportTelemetry {
     /// 0=idle_timeout, 1=remote_eof, 2=io_error, 3=protocol_error,
     /// 4=choke_or_limit, 5=banned, 6=duplicate, 7=stop_or_shutdown.
     pub peer_disconnects_by_reason: [u64; 8],
+    pub plain_failed: u64,
+    /// 0=eof, 1=timeout, 2=protocol, 3=io_other.
+    pub mse_failed_by_reason: [u64; 4],
+    /// 0=eof, 1=timeout, 2=protocol, 3=io_other.
+    pub plain_failed_by_reason: [u64; 4],
+    /// 0=window, 1=reorder, 2=space.
+    pub utp_rx_drops_by_reason: [u64; 3],
+    /// 0=<5s, 1=5s..30s, 2=30s..5m, 3=5m..30m, 4=30m..2h, 5=>=2h.
+    pub peer_session_duration_ms_buckets: [u64; 6],
+    /// 0=fresh, 1=short_session_backoff, 2=dial_retry, 3=redundant_seed_retry.
+    pub peer_redials_by_reason: [u64; 4],
+    /// 0=duplicate_ip, 1=pending_dial_race, 2=limit_refusal, 3=banned_or_blocked, 4=unavailable_torrent.
+    pub pre_admission_rejects_by_reason: [u64; 5],
 }
 
 #[derive(Default)]

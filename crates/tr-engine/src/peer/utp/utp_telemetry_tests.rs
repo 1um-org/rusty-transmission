@@ -1,10 +1,11 @@
 use crate::net::FamilyPolicy;
 use crate::net::udp_mux::UdpTx;
 use crate::peer::utp::pkt::{Packet, PacketKind};
-use crate::peer::utp::reorder::{Insert, ReceiveQueue};
+use crate::peer::utp::reorder::{Insert, RECEIVE_WINDOW, ReceiveQueue};
 use crate::peer::utp::send_queue::SendQueue;
 use crate::peer::utp::utp_tests::{frame, header};
-use crate::peer::utp::{Mux, UtpMux, UtpTelemetry};
+use crate::peer::utp::{Mux, UTP_IN_FLIGHT_LIMIT, UtpMux, UtpTelemetry};
+use crate::stats::telemetry::UtpRxDropReason;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -38,6 +39,7 @@ fn merge_sums_every_counter() {
         sack: 4,
         burst_cap_hits: 5,
         rx_drops: 6,
+        rx_drops_by_reason: [1, 2, 3],
         malformed_closes: 7,
         inflight_bytes_now: 1200,
         inflight_bytes_peak: 4096,
@@ -52,6 +54,7 @@ fn merge_sums_every_counter() {
     assert_eq!((total.rto_events, total.mtu_probe_failures), (16, 18));
     assert_eq!(total.rto + total.fast_resend + total.mtu_probes, 12);
     assert_eq!(total.sack + total.burst_cap_hits + total.rx_drops, 30);
+    assert_eq!(total.rx_drops_by_reason, [2, 4, 6]);
     assert_eq!(
         (total.inflight_bytes_now, total.inflight_bytes_peak),
         (500, 8192)
@@ -99,8 +102,35 @@ fn duplicates_are_benign_but_overflow_is_a_drop() {
     assert_eq!(rx.insert(5, b"a", false, 1024), Insert::Duplicate);
     assert_eq!(rx.insert(12, b"a", false, 1024), Insert::Accepted);
     assert_eq!(rx.insert(12, b"a", false, 1024), Insert::Duplicate);
-    assert_eq!(rx.insert(11, b"abcd", false, 2), Insert::Dropped);
-    assert_eq!(rx.insert(11 + 2000, b"a", false, 1024), Insert::Dropped);
+    assert_eq!(
+        rx.insert(11, b"abcd", false, 2),
+        Insert::Dropped(UtpRxDropReason::Space)
+    );
+    assert_eq!(
+        rx.insert(11 + 2000, b"a", false, 1024),
+        Insert::Dropped(UtpRxDropReason::Window)
+    );
+    let mut big = ReceiveQueue::new(10);
+    assert_eq!(
+        big.insert(
+            10,
+            &vec![0u8; RECEIVE_WINDOW + 1],
+            false,
+            RECEIVE_WINDOW * 2
+        ),
+        Insert::Dropped(UtpRxDropReason::Window)
+    );
+    let mut small_ooo = ReceiveQueue::new(10);
+    for seq in 11..11 + 64u16 {
+        assert_eq!(
+            small_ooo.insert(seq, b"x", false, RECEIVE_WINDOW),
+            Insert::Accepted
+        );
+    }
+    assert_eq!(
+        small_ooo.insert(11 + 64, b"x", false, RECEIVE_WINDOW),
+        Insert::Dropped(UtpRxDropReason::Reorder)
+    );
 }
 
 #[test]
@@ -195,8 +225,85 @@ fn one_expiry_resends_many_packets_but_is_one_event() -> TestResult {
     }
     let _ = mux.take_telemetry();
     mux.tick(20_000);
-    let t = mux.take_telemetry();
-    assert_eq!((t.rto, t.rto_events, t.mtu_probe_failures), (4, 1, 0));
+    let t1 = mux.take_telemetry();
+    assert_eq!((t1.rto, t1.rto_events, t1.mtu_probe_failures), (2, 1, 0));
+    mux.tick(20_050);
+    let t2 = mux.take_telemetry();
+    assert_eq!((t2.rto, t2.rto_events, t2.mtu_probe_failures), (2, 0, 0));
+    Ok(())
+}
+
+#[test]
+fn mux_rx_drops_are_split_by_reason() -> TestResult {
+    use crate::peer::utp::{UtpCommand, UtpStreamCmd};
+    use bytes::Bytes;
+
+    let (tx, mut output) = UdpTx::channel();
+    let (mut mux, _commands) = Mux::new(tx, FamilyPolicy::V4Only, RngMode::Seeded(15));
+    let conn_id = mux.connect(B, 0)?;
+    let syn = Packet::decode(&output.try_recv()?.payload)?.header;
+    let mut syn_ack = header(PacketKind::State, syn.connection_id, 100, syn.seq);
+    syn_ack.window = 1 << 20;
+    assert!(mux.handle_packet(B, &frame(syn_ack, &[])?, 1));
+    let _connected = mux.drain_events();
+    let _ = mux.take_telemetry();
+
+    // Window drop: sequence number beyond MAX_SEQUENCE_WINDOW (1024).
+    assert!(mux.handle_packet(
+        B,
+        &frame(
+            header(PacketKind::Data, syn.connection_id, 101 + 1500, syn.seq),
+            b"win"
+        )?,
+        2
+    ));
+
+    // Reorder drop: exceed MAX_OOO_SMALL_PACKETS (64) out-of-order small packets.
+    for offset in 1..=65u16 {
+        assert!(mux.handle_packet(
+            B,
+            &frame(
+                header(PacketKind::Data, syn.connection_id, 101 + offset, syn.seq),
+                b"ooo"
+            )?,
+            3
+        ));
+    }
+
+    // Space drop: consume nearly all global uTP buffer budget so the next packet fails room.
+    let fill = UTP_IN_FLIGHT_LIMIT
+        .saturating_sub(mux.buffered())
+        .saturating_sub(4);
+    assert!(
+        mux.handle_command(
+            UtpCommand {
+                conn_id,
+                command: UtpStreamCmd::Write(Bytes::from(vec![1u8; fill])),
+            },
+            4
+        )
+        .is_ok()
+    );
+    // Send a 64-byte packet when global room is <= 4.
+    let space_payload = [2u8; 64];
+    assert!(mux.handle_packet(
+        B,
+        &frame(
+            header(PacketKind::Data, syn.connection_id, 101 + 66, syn.seq),
+            &space_payload
+        )?,
+        5
+    ));
+    let tel = mux.take_telemetry();
+    assert_eq!(tel.rx_drops, 3);
+    assert_eq!(
+        (
+            tel.rx_drops_by_reason.get(UtpRxDropReason::Window.index()),
+            tel.rx_drops_by_reason.get(UtpRxDropReason::Reorder.index()),
+            tel.rx_drops_by_reason.get(UtpRxDropReason::Space.index()),
+        ),
+        (Some(&1), Some(&1), Some(&1))
+    );
     Ok(())
 }
 

@@ -229,6 +229,55 @@ fn full_swarms_never_starve_new_swarms_past_pulse_cap() -> R {
 }
 
 #[test]
+fn accept_keeps_fail_count_and_short_session_backoff_escalates_until_useful() -> R {
+    let (mut m, tor, bl) = manager();
+    let addr = sock(50);
+    m.add_candidate(tor, addr, PeerSource::Tracker, &bl)?;
+    assert_eq!(m.candidate_utp_capable(tor, addr), None);
+    m.set_candidate_utp_capable(tor, addr, true);
+    assert_eq!(m.candidate_utp_capable(tor, addr), Some(true));
+    // Candidate rediscovery preserves utp_capable.
+    m.add_candidate(tor, addr, PeerSource::Pex, &bl)?;
+    assert_eq!(m.candidate_utp_capable(tor, addr), Some(true));
+
+    // Prior dial failure is NOT cleared on accept_connection.
+    assert_eq!(m.next_dial_candidates(1000, 8, 5, &bl).len(), 1);
+    m.record_dial_timeout(tor, addr, 1000);
+    let c = m.accept_connection(tor, addr, TransportKind::Utp, PeerDirection::Outbound, &bl)?;
+    let cand = m
+        .swarm(tor)
+        .and_then(|s| s.candidates.get(&addr))
+        .ok_or("cand")?;
+    assert_eq!(cand.fail_count, 1);
+    assert!(cand.timed_out);
+    assert!(m.disconnect(c.id).is_some());
+
+    // Exponential short-session backoff steps: [10, 30, 120, 600, 1800, 3600].
+    let mut now = 1000;
+    for step in [10, 30, 120, 600, 1800, 3600, 3600] {
+        m.record_session_end(tor, addr, 1_500, 0);
+        // Rediscovery and reset_candidates retain short_session_backoff.
+        m.add_candidate(tor, addr, PeerSource::Tracker, &bl)?;
+        m.reset_candidates(tor);
+        assert!(m.next_dial_candidates(now + step - 1, 8, 5, &bl).is_empty());
+        assert_eq!(m.next_dial_candidates(now + step, 8, 5, &bl).len(), 1);
+        now += step;
+    }
+
+    // Useful bytes or >=30s session resets fail_count, timed_out, and short_session_backoff.
+    m.record_dial_timeout(tor, addr, now);
+    m.record_session_end(tor, addr, 1_000, 1024);
+    let cand = m
+        .swarm(tor)
+        .and_then(|s| s.candidates.get(&addr))
+        .ok_or("cand")?;
+    assert_eq!(cand.fail_count, 0);
+    assert!(!cand.timed_out);
+    assert_eq!(m.next_dial_candidates(now + 5, 8, 5, &bl).len(), 1);
+    Ok(())
+}
+
+#[test]
 fn blackholed_in_flight_dial_is_not_redialed_concurrently_within_handshake_window() -> R {
     let (mut m, tor, bl) = manager();
     let blackhole = sock(42);

@@ -5,7 +5,7 @@ use crate::discovery::dht::{DhtHandle, DhtTelemetrySnapshot};
 use crate::disk::open_files::{OpenFiles, OpenFilesDeltas};
 use crate::session::actor::actor_work::{VerifyCompletion, VerifySlot, VerifyWork};
 use crate::session::actor::{Network, SessionActor};
-use crate::stats::telemetry::{ProcessTelemetry, Telemetry};
+use crate::stats::telemetry::{ProcessTelemetry, Telemetry, add_all};
 
 pub(in crate::session) fn add1(slot: &mut u64, n: u64) {
     *slot = slot.saturating_add(n);
@@ -86,6 +86,7 @@ pub(in crate::session::actor) fn drain_net(tel: &mut Telemetry, n: &mut Network)
     add1(&mut t.utp_sack, u.sack);
     add1(&mut t.utp_burst_cap_hits, u.burst_cap_hits);
     add1(&mut t.utp_rx_drops, u.rx_drops);
+    add_all(&mut t.utp_rx_drops_by_reason, &u.rx_drops_by_reason);
     add1(&mut t.utp_malformed_closes, u.malformed_closes);
     t.utp_buffered_bytes_now = u.inflight_bytes_now;
     t.utp_buffered_bytes_peak = t.utp_buffered_bytes_peak.max(u.inflight_bytes_peak);
@@ -130,9 +131,7 @@ impl SessionActor {
         self.inbox.state.blocklist.drain_telemetry(tel);
         let webseed_errs = self.work.webseeds.take_error_deltas();
         let by_reason = &mut self.telemetry.discovery.webseed_errors_by_reason;
-        for (slot, n) in by_reason.iter_mut().zip(webseed_errs) {
-            add1(slot, n);
-        }
+        add_all(by_reason, &webseed_errs);
         let (mut meta_bytes, mut buf_bytes) = (0u64, 0u64);
         for e in self.inbox.state.torrents.torrents.values() {
             let (m, b) = e.torrent.memory_gauges();

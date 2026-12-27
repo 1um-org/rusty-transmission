@@ -1,11 +1,13 @@
 //! Attach transports and apply peer events to current torrents.
 
 use std::future::{Future, ready};
+use std::net::IpAddr;
 
 use tokio::task::JoinError;
 use tokio::time::{Duration, Instant};
 
 use crate::error::EngineError;
+use crate::peer::handshake::mse::MseCounts;
 use crate::peer::handshake::{EncryptionMode, HandshakeAttempt};
 use crate::peer::io::PeerTransport;
 use crate::peer::mgr::DialOutcome;
@@ -13,7 +15,7 @@ use crate::peer::utp::UtpEvent;
 use crate::peer::{PeerAddr, PeerDirection, TransportKind};
 use crate::session::listeners::{AcceptedPeer, HANDSHAKE_TIMEOUT};
 use crate::session::on_peer::PeerControl;
-use crate::stats::telemetry::DisconnectReason;
+use crate::stats::telemetry::{DisconnectReason, HandshakeFailReason, PreAdmissionRejectReason};
 
 #[path = "actor_peer_catalog.rs"]
 mod actor_peer_catalog;
@@ -22,31 +24,66 @@ pub(super) mod actor_peer_pre;
 pub(super) use actor_peer_catalog::torrent_changed;
 #[cfg(test)]
 use actor_peer_pre::pre_handshake;
-use actor_peer_pre::{drive_scheduled_handshake, is_pre_handshake, tcp_dial_outcome};
+use actor_peer_pre::{
+    drive_scheduled_handshake, is_plain_handshake_error, is_pre_handshake, tcp_dial_outcome,
+};
 
 use super::actor_network::HandshakeReady;
 use super::actor_settings::handshake_attempt;
 use super::{SessionActor, accepts_wire, close_conn};
 
 impl SessionActor {
-    fn admission_blocked(&mut self, ip: std::net::IpAddr, incoming: bool) -> bool {
+    fn admission_reject_reason(
+        &mut self,
+        ip: IpAddr,
+        incoming: bool,
+    ) -> Option<PreAdmissionRejectReason> {
         let mono_secs = (self.now_utp() / 1000) as i64;
         if self.inbox.state.blocklist.is_blocked(ip) {
             self.inbox.state.blocklist.note_hit();
-            return true;
+            return Some(PreAdmissionRejectReason::BannedOrBlocked);
+        }
+        if self.network.strikes.is_banned(ip, mono_secs) {
+            return Some(PreAdmissionRejectReason::BannedOrBlocked);
         }
         let manager = &self.network.manager;
-        self.network.handshakes.is_full_for(incoming)
+        if self.network.handshakes.is_full_for(incoming)
             || (incoming && manager.total_connected() >= manager.global_limit)
-            || self.network.strikes.is_banned(ip, mono_secs)
+        {
+            return Some(PreAdmissionRejectReason::LimitRefusal);
+        }
+        None
+    }
+
+    fn has_pending_dial_ip(&self, ip: IpAddr) -> bool {
+        self.network
+            .dial
+            .waiting
+            .values()
+            .any(|(_, p, _)| p.socket_addr().ip() == ip)
+            || self
+                .network
+                .dial
+                .in_flight_proxy
+                .iter()
+                .any(|(_, a)| a.ip() == ip)
     }
 
     pub(super) fn on_tcp(&mut self, peer: AcceptedPeer) -> Result<(), EngineError> {
         self.evict_for_inbound();
-        if self.admission_blocked(peer.remote.ip(), true) {
+        let remote = peer.remote;
+        if let Some(reason) = self.admission_reject_reason(remote.ip(), true) {
+            self.network.manager.note_pre_admission_reject(reason);
             return Ok(());
         }
-        let remote = peer.remote;
+        if self.network.handshakes.has_pending_ip(remote.ip())
+            || self.has_pending_dial_ip(remote.ip())
+        {
+            self.network
+                .manager
+                .note_pre_admission_reject(PreAdmissionRejectReason::PendingDialRace);
+            return Ok(());
+        }
         let admitted = (|| {
             let addr = PeerAddr::new(remote)?;
             let family = self.network.discovery.policy.family_policy();
@@ -87,12 +124,60 @@ impl SessionActor {
                     } else {
                         None
                     };
-                    if (!incoming && hash.is_none())
-                        || self.admission_blocked(remote.ip(), incoming)
-                    {
+                    if !incoming && hash.is_none() {
+                        let now = self.now_utp();
+                        self.network.handshakes.clear_utp_dial(&id);
+                        close_conn(&mut self.network.utp, id, now);
+                        continue;
+                    }
+                    if let Some(reason) = self.admission_reject_reason(remote.ip(), incoming) {
+                        self.network.manager.note_pre_admission_reject(reason);
+                        if !incoming {
+                            self.network.dial.waiting.remove(&id);
+                            self.network.handshakes.clear_utp_dial(&id);
+                        }
                         let now = self.now_utp();
                         close_conn(&mut self.network.utp, id, now);
                         continue;
+                    }
+                    if incoming {
+                        if self.network.handshakes.has_pending_ip(remote.ip())
+                            || self.has_pending_dial_ip(remote.ip())
+                        {
+                            self.network.manager.note_pre_admission_reject(
+                                PreAdmissionRejectReason::PendingDialRace,
+                            );
+                            let now = self.now_utp();
+                            close_conn(&mut self.network.utp, id, now);
+                            continue;
+                        }
+                    } else if let Some(h) = hash {
+                        self.network.handshakes.clear_utp_dial(&id);
+                        if self.inbox.state.torrents.id_by_hash(&h).is_some_and(|tid| {
+                            self.network.manager.has_connected_ip(tid, remote.ip())
+                        }) {
+                            self.network
+                                .manager
+                                .note_pre_admission_reject(PreAdmissionRejectReason::DuplicateIp);
+                            self.network.dial.waiting.remove(&id);
+                            let now = self.now_utp();
+                            close_conn(&mut self.network.utp, id, now);
+                            continue;
+                        }
+                        if !self.network.handshakes.can_start_outbound((h, remote)) {
+                            let reason = if self.network.handshakes.has_outbound(&(h, remote))
+                                || self.network.handshakes.has_outbound_ip(h, remote.ip())
+                            {
+                                PreAdmissionRejectReason::PendingDialRace
+                            } else {
+                                PreAdmissionRejectReason::LimitRefusal
+                            };
+                            self.network.manager.note_pre_admission_reject(reason);
+                            self.network.dial.waiting.remove(&id);
+                            let now = self.now_utp();
+                            close_conn(&mut self.network.utp, id, now);
+                            continue;
+                        }
                     }
                     let admitted = (|| {
                         let peer = PeerAddr::new(remote)?;
@@ -106,6 +191,10 @@ impl SessionActor {
                     })();
                     if let Err(error) = admitted {
                         log::debug!("Dropped uTP peer {remote}: {error}");
+                        if !incoming {
+                            self.network.dial.waiting.remove(&id);
+                            self.network.handshakes.clear_utp_dial(&id);
+                        }
                         let now = self.now_utp();
                         close_conn(&mut self.network.utp, id, now);
                     }
@@ -117,6 +206,7 @@ impl SessionActor {
                         UtpEvent::Reset(_) => DisconnectReason::IoError,
                         _ => DisconnectReason::RemoteEof,
                     };
+                    self.network.handshakes.clear_utp_dial(&id);
                     self.retry_utp_tcp(id, timed_out);
                     if let Some(peer) = self.find_utp_peer(id) {
                         self.disconnect_with(peer, reason);
@@ -124,6 +214,7 @@ impl SessionActor {
                 }
             }
         }
+        self.dial_staggered_utp_fallbacks();
         Ok(())
     }
 
@@ -136,11 +227,31 @@ impl SessionActor {
         transport: impl Future<Output = Result<PeerTransport, EngineError>> + Send + 'static,
     ) -> Result<bool, EngineError> {
         let addr = attempt.peer.socket_addr();
-        let hs = &mut self.network.handshakes;
-        let ok = match attempt.expected_hash {
-            Some(hash) => hs.can_start_outbound((hash, addr)),
-            None => hs.can_accept_peer(addr.ip(), true),
+        let (ok, reject_reason) = {
+            let hs = &mut self.network.handshakes;
+            match attempt.expected_hash {
+                Some(hash) => {
+                    let key = (hash, addr);
+                    if hs.has_outbound(&key) || hs.has_outbound_ip(hash, addr.ip()) {
+                        (false, Some(PreAdmissionRejectReason::PendingDialRace))
+                    } else if !hs.can_accept_peer(addr.ip(), false) {
+                        (false, Some(PreAdmissionRejectReason::LimitRefusal))
+                    } else {
+                        (true, None)
+                    }
+                }
+                None => {
+                    if hs.can_accept_peer(addr.ip(), true) {
+                        (true, None)
+                    } else {
+                        (false, Some(PreAdmissionRejectReason::LimitRefusal))
+                    }
+                }
+            }
         };
+        if let Some(reason) = reject_reason {
+            self.network.manager.note_pre_admission_reject(reason);
+        }
         let context = ok
             .then(|| self.handshake_context())
             .transpose()?
@@ -149,6 +260,8 @@ impl SessionActor {
             });
         let Some(context) = context else {
             if let Some(id) = utp {
+                self.network.dial.waiting.remove(&id);
+                self.network.handshakes.clear_utp_dial(&id);
                 let now = self.now_utp();
                 close_conn(&mut self.network.utp, id, now);
             }
@@ -165,6 +278,8 @@ impl SessionActor {
             })?,
         };
         if !queued && let Some(id) = utp {
+            self.network.dial.waiting.remove(&id);
+            self.network.handshakes.clear_utp_dial(&id);
             let now = self.now_utp();
             close_conn(&mut self.network.utp, id, now);
         }
@@ -198,13 +313,18 @@ impl SessionActor {
                         .record_dial(TransportKind::Tcp, outcome);
                 }
                 if !is_pre_handshake(&error) {
-                    self.tel_aux.mse_counts.record_failure();
+                    let was_plain = is_plain_handshake_error(&error);
+                    self.tel_aux
+                        .mse_counts
+                        .record_handshake_failure(was_plain, MseCounts::classify_error(&error));
                 }
                 log::debug!("Peer handshake failed: {error}");
                 return Ok(());
             }
             Err(error) => {
-                self.tel_aux.mse_counts.record_failure();
+                self.tel_aux
+                    .mse_counts
+                    .record_handshake_failure(false, HandshakeFailReason::IoOther);
                 log::debug!("Peer handshake task failed: {error}");
                 return Ok(());
             }
@@ -221,6 +341,7 @@ impl SessionActor {
                 .record_disconnect(DisconnectReason::Banned);
             if let Some(id) = ready.utp {
                 self.network.dial.waiting.remove(&id);
+                self.network.handshakes.clear_utp_dial(&id);
                 let now = self.now_utp();
                 close_conn(&mut self.network.utp, id, now);
             }
@@ -269,6 +390,7 @@ impl SessionActor {
                 self.network.peers_by_id.insert(peer, torrent);
                 if let Some(id) = ready.utp {
                     self.network.dial.waiting.remove(&id);
+                    self.network.handshakes.clear_utp_dial(&id);
                     self.network.utp_ids.insert(peer, id);
                 }
                 self.prime_peer(peer, torrent);
@@ -281,11 +403,11 @@ impl SessionActor {
                 if other.is_none() {
                     self.network
                         .manager
-                        .telemetry_mut()
-                        .record_disconnect(DisconnectReason::StopOrShutdown);
+                        .note_pre_admission_reject(PreAdmissionRejectReason::UnavailableTorrent);
                 }
                 if let Some(id) = ready.utp {
                     self.network.dial.waiting.remove(&id);
+                    self.network.handshakes.clear_utp_dial(&id);
                     let now = self.now_utp();
                     close_conn(&mut self.network.utp, id, now);
                 }

@@ -3,7 +3,6 @@
 //! Handshake catalog, driver, DH key pool recycling, and bounded outbound reconnect retries.
 
 use std::future::Future;
-use std::io;
 use std::time::Duration;
 
 use tokio::sync::mpsc;
@@ -13,7 +12,7 @@ use tr_codec::InfoHash;
 use crate::discovery::DiscoveryPolicy;
 use crate::error::EngineError;
 use crate::peer::handshake::mse::{
-    DhPool, HandshakeFeedback, Req2Index, drive_mse_with_plain, is_timeout_error, plan_reconnect,
+    DhPool, HandshakeFeedback, Req2Index, drive_mse_with_plain, plan_reconnect,
 };
 use crate::peer::handshake::{
     EncryptionMode, HandshakeAttempt, HandshakeError, HandshakeMediator, HandshakeTorrent,
@@ -156,11 +155,10 @@ impl HandshakeContext {
                             utp,
                         })
                     });
-                let kind = match is_timeout_error(&err) {
-                    true => io::ErrorKind::TimedOut,
-                    false => io::ErrorKind::Other,
-                };
-                Err((io::Error::new(kind, err).into(), retry))
+                Err((
+                    super::actor_peer_pre::handshake_error_with_mode(err, was_plain),
+                    retry,
+                ))
             }
         }
     }

@@ -13,7 +13,7 @@ use super::{
 };
 use crate::peer::handshake::HandshakeError;
 use crate::peer::handshake::mse::{
-    DH_POOL_MAX_SIZE, DhKeyPair, DhPool, MseIo, RetryPlan, plan_reconnect,
+    DH_POOL_MAX_SIZE, DhKeyPair, DhPool, MseIo, RetryPlan, is_connect_level_error, plan_reconnect,
 };
 use crate::peer::{PeerDirection, TransportKind};
 use crate::seams::RngMode;
@@ -220,44 +220,89 @@ fn utp_failed_timeout_only_and_reconnect_plans() -> TestResult {
         PeerDirection::Outbound,
         Some(t.info_hash),
     );
+    let eof = HandshakeError::Io(io::Error::from(io::ErrorKind::UnexpectedEof));
+    let codec = HandshakeError::Codec(CodecError::Invalid("bad mse".into()));
+    let io_other = HandshakeError::Io(io::Error::other("other"));
+    for err in [&eof, &codec, &io_other] {
+        assert!(!is_connect_level_error(err));
+        assert_eq!(
+            plan_reconnect(
+                tcp_out,
+                EncryptionMode::EncryptionPreferred,
+                false,
+                err,
+                &mut m
+            ),
+            Some(RetryPlan::RetryPlain {
+                transport: TransportKind::Tcp
+            })
+        );
+    }
+
+    let connect_kinds = [
+        io::ErrorKind::ConnectionRefused,
+        io::ErrorKind::ConnectionReset,
+        io::ErrorKind::ConnectionAborted,
+        io::ErrorKind::NotConnected,
+        io::ErrorKind::AddrNotAvailable,
+        io::ErrorKind::NetworkUnreachable,
+        io::ErrorKind::HostUnreachable,
+        io::ErrorKind::TimedOut,
+    ];
+    for kind in connect_kinds {
+        let err = HandshakeError::Io(io::Error::from(kind));
+        assert!(
+            is_connect_level_error(&err),
+            "expected connect-level: {kind:?}"
+        );
+        assert_eq!(
+            plan_reconnect(
+                tcp_out,
+                EncryptionMode::EncryptionPreferred,
+                false,
+                &err,
+                &mut m
+            ),
+            None,
+            "expected no plain retry on {kind:?}"
+        );
+    }
+    assert!(is_connect_level_error(&HandshakeError::Timeout));
     assert_eq!(
         plan_reconnect(
             tcp_out,
             EncryptionMode::EncryptionPreferred,
             false,
-            &reset,
+            &HandshakeError::Timeout,
             &mut m
         ),
-        Some(RetryPlan::RetryPlain {
-            transport: TransportKind::Tcp
-        })
+        None
     );
+
     assert_eq!(
         plan_reconnect(
             tcp_out,
             EncryptionMode::EncryptionPreferred,
             true,
-            &reset,
+            &eof,
             &mut m
         ),
         None
     );
     assert_eq!(
-        plan_reconnect(
-            tcp_out,
-            EncryptionMode::ClearPreferred,
-            true,
-            &reset,
-            &mut m
-        ),
+        plan_reconnect(tcp_out, EncryptionMode::ClearPreferred, true, &eof, &mut m),
+        None
+    );
+    assert_eq!(
+        plan_reconnect(tcp_out, EncryptionMode::ClearPreferred, false, &eof, &mut m),
         None
     );
     assert_eq!(
         plan_reconnect(
             tcp_out,
-            EncryptionMode::ClearPreferred,
+            EncryptionMode::EncryptionRequired,
             false,
-            &reset,
+            &eof,
             &mut m
         ),
         None
@@ -266,18 +311,8 @@ fn utp_failed_timeout_only_and_reconnect_plans() -> TestResult {
         plan_reconnect(
             tcp_out,
             EncryptionMode::EncryptionRequired,
-            false,
-            &reset,
-            &mut m
-        ),
-        None
-    );
-    assert_eq!(
-        plan_reconnect(
-            tcp_out,
-            EncryptionMode::EncryptionRequired,
             true,
-            &reset,
+            &eof,
             &mut m
         ),
         None

@@ -4,7 +4,9 @@ use std::fmt;
 
 use crate::peer::wire::piece_io::PieceCounts;
 use crate::peer::{PeerDirection, PeerSource, TransportKind};
-use crate::stats::telemetry::{CorruptSource, DisconnectReason, Telemetry};
+use crate::stats::telemetry::{
+    CorruptSource, DisconnectReason, PreAdmissionRejectReason, RedialReason, Telemetry,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DialOutcome {
@@ -33,6 +35,9 @@ pub struct PeerTelemetryDelta {
     seed_retries: [u64; 2],
     by_source: [u64; 6],
     disconnects: [u64; 8],
+    session_duration_buckets: [u64; 6],
+    redials: [u64; 4],
+    pre_admission_rejects: [u64; 5],
     peers_peak: u64,
     endgame_blocks: u64,
     dup_block_bytes: u64,
@@ -132,6 +137,28 @@ impl PeerTelemetryDelta {
         bump(&mut self.disconnects, reason.index(), 1);
     }
 
+    pub fn record_session_duration(&mut self, duration_ms: u64) {
+        bump(
+            &mut self.session_duration_buckets,
+            session_duration_bucket(duration_ms),
+            1,
+        );
+    }
+
+    pub fn record_redial(&mut self, reason: RedialReason) {
+        bump(&mut self.redials, reason.index(), 1);
+    }
+
+    pub(super) fn undo_redial(&mut self, reason: RedialReason) {
+        if let Some(n) = self.redials.get_mut(reason.index()) {
+            *n = n.saturating_sub(1);
+        }
+    }
+
+    pub fn record_pre_admission_reject(&mut self, reason: PreAdmissionRejectReason) {
+        bump(&mut self.pre_admission_rejects, reason.index(), 1);
+    }
+
     /// Counts a received block; `endgame` marks blocks requested while in endgame mode.
     pub fn note_block(&mut self, bytes: u64, endgame: bool) {
         add(&mut self.down_bytes, bytes);
@@ -227,6 +254,17 @@ impl super::PeerManager {
             }
         }
         self.tele.drain_into(out, tcp, utp);
+    }
+}
+
+fn session_duration_bucket(duration_ms: u64) -> usize {
+    match duration_ms {
+        0..=4_999 => 0,
+        5_000..=29_999 => 1,
+        30_000..=299_999 => 2,
+        300_000..=1_799_999 => 3,
+        1_800_000..=7_199_999 => 4,
+        _ => 5,
     }
 }
 

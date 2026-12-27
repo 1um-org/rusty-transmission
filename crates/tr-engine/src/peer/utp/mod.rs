@@ -25,6 +25,7 @@ pub struct UtpTelemetry {
     pub sack: u64,
     pub burst_cap_hits: u64,
     pub rx_drops: u64,
+    pub rx_drops_by_reason: [u64; 3],
     /// Routed connections closed for a bad extension chain.
     pub malformed_closes: u64,
     pub inflight_bytes_now: u64,
@@ -45,6 +46,9 @@ impl UtpTelemetry {
             (&mut self.malformed_closes, o.malformed_closes),
         ];
         for (dst, n) in pairs {
+            *dst = dst.saturating_add(n);
+        }
+        for (dst, n) in self.rx_drops_by_reason.iter_mut().zip(o.rx_drops_by_reason) {
             *dst = dst.saturating_add(n);
         }
         self.inflight_bytes_now = o.inflight_bytes_now;

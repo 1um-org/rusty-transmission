@@ -76,6 +76,8 @@ pub struct PeerBook {
     by_torrent: BTreeMap<TorrentId, Vec<PeerConnectionId>>,
     credit: UploadCredit,
     pex_peers: u64,
+    last_now_ms: u64,
+    connected_at_ms: BTreeMap<PeerConnectionId, u64>,
 }
 
 impl PeerBook {
@@ -157,6 +159,7 @@ impl PeerBook {
                 abort: Box::new(move || abort.abort()),
             },
         );
+        self.connected_at_ms.insert(connection.id, self.last_now_ms);
         self.by_torrent
             .entry(torrent.id)
             .or_default()
@@ -189,7 +192,16 @@ impl PeerBook {
         }
         peer.pieces.clear(control.pool);
         self.credit.release_peer(id);
+        let started = self.connected_at_ms.remove(&id).unwrap_or(self.last_now_ms);
+        let duration_ms = self.last_now_ms.saturating_sub(started);
+        let useful_bytes = peer.bytes_to_client.saturating_add(peer.bytes_to_peer);
         control.manager.disconnect(id);
+        control.manager.record_session_end(
+            peer.connection.torrent,
+            peer.connection.addr.socket_addr(),
+            duration_ms,
+            useful_bytes,
+        );
         control.manager.telemetry_mut().record_disconnect(reason);
         control.bandwidth.remove_peer(PeerKey(id.0));
         true
@@ -204,6 +216,7 @@ impl PeerBook {
     ) -> Result<Vec<WireEvent>, EngineError> {
         account_io(control.bandwidth, &mut self.credit, &event, now_ms);
         let now = now_ms.max(0) as u64;
+        self.last_now_ms = now;
         let PeerIoEvent::Read { peer: id, bytes } = event else {
             let flush = match event {
                 PeerIoEvent::Closed { peer, error } => {
