@@ -6,7 +6,7 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
 
 - W2-1 `TR_PEER_PORT_FILE`: a valid port in the file beats `settings.json`, `TR_SETTING_PEER_PORT` and `-p` at load (also on SIGHUP reload); the VPN's forwarded port is the only one peers can reach.
 - W2-2 A missing/empty/0/invalid port file never blocks startup: the current port stays and one warning is logged per load, and once per distinct bad value while polling.
-- W2-3 Polling is every 30 s through `session-set peer_port` (`rebind_network`); it only reacts to a file change, so a port set by RPC stays until the file changes. A failed rebind is retried each poll and logged once per port. A SIGHUP reload resets the poller to the reloaded port so the file port is re-applied if the reload fell back. The apply runs inside the drive-loop arm (blocks other arms for one rebind, same as `sync_session`).
+- W2-3 Polling is every 5 s through `session-set peer_port` (`rebind_network`); it only reacts to a file change, so a port set by RPC stays until the file changes. A failed rebind is retried each poll and logged once per port. A SIGHUP reload resets the poller to the reloaded port so the file port is re-applied if the reload fell back. The apply runs inside the drive-loop arm (blocks other arms for one rebind, same as `sync_session`).
 - W2-4 `transmission-daemon` gets `tokio` `test-util` as a dev-dependency only (already used by `tr-engine`, no lockfile change) for paused-clock poll tests; approved by agy with the W2 plan.
 - W2-5 `DaemonError::ConfigUnwritable` becomes `DirUnwritable`, naming owner, mode and the Unraid fix (Docker Safe New Perms / `chown -R 99:100`). `/config` is always checked; `/downloads` and `/watch` only when the merged settings write there, so setups that never use those image volumes keep starting.
 - W2-6 IPv6-disabled netns is covered by a docker-smoke case in the Unraid template shape (`container:` netns with `disable_ipv6=1`), not a separate harness.
@@ -111,7 +111,7 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
 - The daemon shares rusty-vpn-sidecar's network (`--network container:`); a sidecar restart gives the
   sidecar a new namespace and leaves the daemon in the old one, which stays drop-all (no leak, offline).
 - The sidecar writes its namespace id (`net:[<inode>]`) to `netns` beside `TR_PEER_PORT_FILE`. The port
-  file poller (30 s) compares it with `readlink /proc/self/ns/net`; after 2 mismatching polls in a row
+  file poller (5 s) compares it with `readlink /proc/self/ns/net`; after 2 mismatching polls in a row
   `next_port` returns an error and the drive loop stops like a fatal engine error (clean session close,
   non-zero exit), so `--restart=unless-stopped` (now in the Unraid template) re-joins the new namespace.
 - A missing, empty or unreadable `netns` file, or no `/proc` (macOS), skips the check, so older sidecars
