@@ -167,14 +167,51 @@ fn apply_overrides_with_warnings(
     Ok(warnings)
 }
 
-fn assemble(
-    directory: &Path,
+/// Side-effect-free merged settings shared by the daemon and probes (no salting or writes).
+pub(crate) fn merged_settings_readonly(
     cli: &Cli,
     env: &EnvMode,
     profile: PrivacyProfile,
     mut file: Map<String, Value>,
-    rng: &mut RngMode,
-) -> Result<LoadedConfig, DaemonError> {
+) -> Res<(Map<String, Value>, Vec<String>)> {
+    let mut warnings = apply_env_mode(&mut file, env)?;
+    let has_cred = |name| -> Res<bool> {
+        Ok(env
+            .var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(|v| {
+                v.into_string()
+                    .map_err(|_| crate::cli::CliError::Invalid(name))
+            })
+            .transpose()?
+            .is_some())
+    };
+    match (
+        has_cred("TRANSMISSION_RPC_USERNAME")?,
+        has_cred("TRANSMISSION_RPC_PASSWORD")?,
+    ) {
+        (true, true) => {
+            file.insert("rpc_authentication_required".into(), true.into());
+        }
+        (false, false) => {}
+        _ => {
+            return Err(crate::cli::CliError::Message(
+                "set both TRANSMISSION_RPC_USERNAME and TRANSMISSION_RPC_PASSWORD".into(),
+            )
+            .into());
+        }
+    }
+    let (settings, merge_warnings) = merge_profile_settings(cli, env, profile, file)?;
+    warnings.extend(merge_warnings);
+    Ok((settings, warnings))
+}
+
+fn merge_profile_settings(
+    cli: &Cli,
+    env: &EnvMode,
+    profile: PrivacyProfile,
+    mut file: Map<String, Value>,
+) -> Res<(Map<String, Value>, Vec<String>)> {
     if profile.is_strict() {
         for (key, value) in [
             ("rpc_bind_address", Value::from("127.0.0.1")),
@@ -191,11 +228,23 @@ fn assemble(
     } else {
         download
     };
-    let (mut settings, mut warnings) = cli.merged_settings(file, [], &download)?;
-    crate::peer_port_file::apply_startup(env, &mut settings, &mut warnings);
+    let (mut settings, warnings) = cli.merged_settings(file, [], &download)?;
     if profile.is_strict() {
         settings.insert("blocklist_url".into(), "".into());
     }
+    Ok((settings, warnings))
+}
+
+fn assemble(
+    directory: &Path,
+    cli: &Cli,
+    env: &EnvMode,
+    profile: PrivacyProfile,
+    file: Map<String, Value>,
+    rng: &mut RngMode,
+) -> Result<LoadedConfig, DaemonError> {
+    let (mut settings, mut warnings) = merge_profile_settings(cli, env, profile, file)?;
+    crate::peer_port_file::apply_startup(env, &mut settings, &mut warnings);
     salt_password(&mut settings, rng)?;
 
     let rpc = RpcSettings::from_settings(&settings, profile)?;

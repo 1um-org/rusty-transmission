@@ -8,8 +8,8 @@ use tr_engine::EnvMode;
 
 use super::{ProbeResponse, failure, probe_error};
 use crate::DaemonError;
-use crate::cli::{Cli, default_download_dir};
-use crate::config_load::read_existing;
+use crate::cli::Cli;
+use crate::config_load::{merged_settings_readonly, read_existing};
 
 pub(super) fn load_settings(
     directory: &Path,
@@ -17,16 +17,10 @@ pub(super) fn load_settings(
     env: &EnvMode,
 ) -> Result<Map<String, Value>, DaemonError> {
     let profile = cli.profile(env).map_err(probe_error)?;
-    let mut file = read_existing(directory, profile)
+    let file = read_existing(directory, profile)
         .map_err(probe_error)?
         .unwrap_or_default();
-    if profile.is_strict() {
-        file.entry("rpc_bind_address")
-            .or_insert_with(|| Value::from("127.0.0.1"));
-    }
-    let (settings, _) = cli
-        .merged_settings(file, env_settings(env)?, &default_download_dir(env))
-        .map_err(probe_error)?;
+    let (settings, _) = merged_settings_readonly(cli, env, profile, file).map_err(probe_error)?;
     Ok(settings)
 }
 
@@ -66,27 +60,6 @@ pub(super) fn credentials(env: &EnvMode) -> Result<Option<HeaderValue>, DaemonEr
     Ok(Some(value))
 }
 
-fn env_settings(env: &EnvMode) -> Result<Vec<(String, String)>, DaemonError> {
-    let vars: Vec<_> = match env {
-        EnvMode::Fixed(vars) => vars
-            .iter()
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .collect(),
-        EnvMode::Process => std::env::vars_os().collect(),
-    };
-    vars.into_iter()
-        .filter_map(
-            |(key, value)| match (key.into_string(), value.into_string()) {
-                (Ok(key), Ok(value)) if key.starts_with("TR_SETTING_") => Some(Ok((key, value))),
-                (Ok(key), Err(_)) if key.starts_with("TR_SETTING_") => {
-                    Some(Err(failure(format!("invalid environment setting {key}"))))
-                }
-                _ => None,
-            },
-        )
-        .collect()
-}
-
 pub fn validate_telemetry(response: ProbeResponse) -> Result<String, DaemonError> {
     if response.status != StatusCode::OK {
         return Err(failure(format!(
@@ -111,4 +84,120 @@ pub(super) fn valid_rpc_envelope(body: &[u8]) -> bool {
         && !map.contains_key("error");
     let tr4_ok = map.get("result").and_then(Value::as_str) == Some("success");
     tr5_ok || tr4_ok
+}
+
+#[cfg(test)]
+mod parity_tests {
+    use super::load_settings;
+    use crate::cli::Cli;
+    use crate::config_load::config_load;
+    use crate::temp_root::unique_temp_root;
+    use serde_json::{Map, Value};
+    use std::fs;
+    use tr_engine::{EnvMode, acquire_config_lock};
+
+    const FIELDS: [&str; 4] = [
+        "rpc_bind_address",
+        "rpc_port",
+        "rpc_url",
+        "rpc_authentication_required",
+    ];
+
+    fn pick(map: &Map<String, Value>) -> [Option<&Value>; 4] {
+        FIELDS.map(|k| map.get(k))
+    }
+
+    #[test]
+    fn healthcheck_and_daemon_settings_parity() -> Result<(), Box<dyn std::error::Error>> {
+        type Row<'a> = (&'a str, Option<&'a str>, &'a [(&'a str, &'a str)], &'a [&'a str]);
+        let rows: &[Row<'_>] = &[
+            ("defaults", None, &[], &[]),
+            (
+                "settings_json",
+                Some(
+                    r#"{"rpc-bind-address":"127.0.0.1","rpc-port":9191,"rpc-url":"/custom/","rpc-authentication-required":true}"#,
+                ),
+                &[],
+                &[],
+            ),
+            (
+                "tr_setting_env",
+                Some(r#"{"rpc-port":9191,"rpc-url":"/file/"}"#),
+                &[
+                    ("TR_SETTING_RPC_BIND_ADDRESS", "127.0.0.1"),
+                    ("TR_SETTING_RPC_PORT", "9292"),
+                    ("TR_SETTING_RPC_URL", "/env/"),
+                    ("TR_SETTING_RPC_AUTHENTICATION_REQUIRED", "true"),
+                ],
+                &[],
+            ),
+            (
+                "strict_profile",
+                None,
+                &[("TR_PRIVACY_PROFILE", "vpn-strict")],
+                &[],
+            ),
+            (
+                "cli_flags",
+                None,
+                &[
+                    ("TR_SETTING_RPC_PORT", "9292"),
+                    ("TR_SETTING_RPC_AUTHENTICATION_REQUIRED", "false"),
+                ],
+                &["--rpc-bind-address", "127.0.0.1", "-p", "9393", "--auth"],
+            ),
+            (
+                "paired_creds_auth_false",
+                Some(r#"{"rpc-authentication-required":false}"#),
+                &[
+                    ("TRANSMISSION_RPC_USERNAME", "alice"),
+                    ("TRANSMISSION_RPC_PASSWORD", "secret"),
+                ],
+                &[],
+            ),
+            (
+                "paired_creds_cli_no_auth",
+                Some(r#"{"rpc-authentication-required":true}"#),
+                &[
+                    ("TRANSMISSION_RPC_USERNAME", "alice"),
+                    ("TRANSMISSION_RPC_PASSWORD", "secret"),
+                ],
+                &["--no-auth"],
+            ),
+        ];
+
+        for &(name, json_body, env_pairs, args) in rows {
+            let dir = unique_temp_root(&format!("tr-probe-parity-{name}"));
+            fs::create_dir(&dir)?;
+            let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+                if let Some(body) = json_body {
+                    fs::write(dir.join("settings.json"), body)?;
+                }
+                let env = EnvMode::Fixed(
+                    env_pairs
+                        .iter()
+                        .map(|&(k, v)| (k.into(), v.into()))
+                        .collect(),
+                );
+                let cli = Cli::parse(args)?;
+                let lock = acquire_config_lock(&dir)?;
+                let daemon = config_load(&dir, &lock, &cli, &env)?;
+                let probe = load_settings(&dir, &cli, &env)?;
+                let daemon_map = daemon
+                    .engine
+                    .raw_settings
+                    .as_object()
+                    .ok_or("daemon raw_settings not an object")?;
+                assert_eq!(
+                    pick(&probe),
+                    pick(daemon_map),
+                    "row {name} differed: fields={FIELDS:?}"
+                );
+                Ok(())
+            })();
+            let _ = fs::remove_dir_all(&dir);
+            result?;
+        }
+        Ok(())
+    }
 }
