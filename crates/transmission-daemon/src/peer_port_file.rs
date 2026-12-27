@@ -24,10 +24,10 @@ use tr_engine::{EngineError, EngineHandle, EnvMode};
 use crate::DaemonError;
 
 const ENV: &str = "TR_PEER_PORT_FILE";
-const POLL_INTERVAL: Duration = Duration::from_secs(30);
+const POLL_INTERVAL: Duration = Duration::from_secs(5);
 /// The sidecar's network namespace id, in the port file's folder.
 const NETNS_FILE: &str = "netns";
-/// Mismatching polls in a row before the daemon exits (about a minute).
+/// Mismatching polls in a row before the daemon exits (about ten seconds).
 const NETNS_MISMATCH_POLLS: u8 = 2;
 /// Longest content kept from the file; a port needs 5 digits plus whitespace.
 const MAX_BYTES: usize = 64;

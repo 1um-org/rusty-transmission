@@ -105,6 +105,8 @@ async fn next_port_fails_after_the_namespace_stays_different() -> TestResult {
     let result = tokio::time::timeout(polls, watcher.next_port()).await?;
     assert!(result.is_err());
     assert!(start.elapsed() >= POLL_INTERVAL * u32::from(NETNS_MISMATCH_POLLS));
+    // The restart policy must get the daemon back within seconds, not a minute.
+    assert!(start.elapsed() <= Duration::from_secs(10));
     Ok(())
 }
 
