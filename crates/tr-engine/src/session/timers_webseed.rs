@@ -6,7 +6,7 @@ use std::time::Instant as StdInstant;
 
 use crate::bandwidth::WebseedReservation;
 use crate::peer::BlockRequest;
-use crate::peer::webseed::{Webseed, WebseedFileSpan};
+use crate::peer::webseed::{Webseed, WebseedErrorReason, WebseedFileSpan};
 use crate::session::mediators::WebseedTask;
 use crate::torrent::completion::{Completeness, completeness};
 use crate::torrent::state::TorrentEntry;
@@ -18,6 +18,8 @@ mod reservation;
 const SCAN_PER_CALL: usize = 64;
 const PIECES_PER_CALL: u32 = 512;
 const BLOCKS_PER_TASK: usize = 32;
+const MAX_ACTIVE_TASKS: usize = 8;
+const MAX_TORRENT_ACTIVE_TASKS: u16 = 4;
 
 fn eligible(e: &TorrentEntry) -> bool {
     e.torrent.state == TorrentState::Running
@@ -49,6 +51,7 @@ pub struct WebseedState {
     rr_cursor: Option<TorrentId>,
     next_task_id: u64,
     pending: Vec<PendingTask>,
+    error_deltas: [u64; WebseedErrorReason::COUNT],
 }
 
 struct PendingTask {
@@ -62,6 +65,16 @@ struct PendingTask {
 }
 
 impl WebseedState {
+    pub fn take_error_deltas(&mut self) -> [u64; 5] {
+        std::mem::take(&mut self.error_deltas)
+    }
+
+    pub(crate) fn record_error(&mut self, reason: WebseedErrorReason) {
+        if let Some(slot) = self.error_deltas.get_mut(reason.index()) {
+            *slot = slot.saturating_add(1);
+        }
+    }
+
     pub(super) fn task_source(&self, task_id: u64) -> Option<super::PieceSource> {
         let p = self.pending.iter().find(|p| p.task_id == task_id)?;
         let (generation, index) = (p.seed_gen, p.url_idx);
@@ -74,13 +87,18 @@ impl WebseedState {
         source: Option<super::PieceSource>,
         passed: bool,
     ) {
+        let mut record_hash = false;
         if let Some(super::PieceSource::Webseed { generation, index }) = source
             && let Some(entry) = self.entries.get_mut(&torrent.id)
             && entry.generation == generation
             && (torrent.metainfo.as_ref()).is_some_and(|m| m.webseeds == entry.urls)
             && let Some((_, seed)) = entry.seeds.get_mut(index)
         {
+            record_hash = !passed;
             seed.piece_checked(passed, StdInstant::now());
+        }
+        if record_hash {
+            self.record_error(WebseedErrorReason::Hash);
         }
     }
 
@@ -121,6 +139,9 @@ impl WebseedState {
         ready: impl Fn(TorrentId) -> bool,
         now: StdInstant,
     ) -> Option<WebseedTask> {
+        if self.pending.len() >= MAX_ACTIVE_TASKS {
+            return None;
+        }
         let ids: Vec<TorrentId> = match self.rr_cursor {
             Some(c) => candidates
                 .range((Excluded(c), Unbounded))
@@ -147,6 +168,9 @@ impl WebseedState {
         id: TorrentId,
         now: StdInstant,
     ) -> Option<WebseedTask> {
+        if self.active.get(&id).copied().unwrap_or(0) >= MAX_TORRENT_ACTIVE_TASKS {
+            return None;
+        }
         let entry = torrents.get(&id).filter(|e| eligible(e))?;
         let meta = entry.torrent.metainfo.as_ref()?;
         let layout = entry.torrent.file_pieces.as_ref()?;

@@ -246,4 +246,45 @@ mod tests {
         assert_eq!(announce.url, primary);
         Ok(())
     }
+
+    #[test]
+    fn rotation_uses_next_tracker_failure_count_and_backs_off_when_all_fail() -> TestResult {
+        let mut announcer = Announcer::new(false);
+        let primary = "https://primary.test/announce";
+        let backup = "https://backup.test/announce";
+        let list = trackers(&[primary, backup]);
+        let mut rng = RngMode::Seeded(5);
+        let fail = TrackerFailure {
+            message: "tracker request timed out",
+            retry_after: 0,
+        };
+
+        announcer.register(hash(10), &list, 100);
+        announcer.queue_event(hash(10), AnnounceEvent::Started, 100);
+
+        // Primary fails (1st) -> rotates to fresh backup (failures == 0) -> immediate retry.
+        let r1 = announcer.tick(100).announces.pop().ok_or("r1")?;
+        assert_eq!(r1.url, primary);
+        assert!(announcer.finish_announce(&r1, Err(TrackerFailure { ..fail }), 100, &mut rng,));
+        let r2 = announcer.tick(100).announces.pop().ok_or("r2")?;
+        assert_eq!(r2.url, backup);
+
+        // Backup also fails (1st) -> rotates back to primary (failures == 1) -> 20s backoff.
+        assert!(announcer.finish_announce(&r2, Err(TrackerFailure { ..fail }), 100, &mut rng,));
+        assert!(announcer.tick(119).announces.is_empty());
+        let r3 = announcer.tick(120).announces.pop().ok_or("r3")?;
+        assert_eq!(r3.url, primary);
+
+        // Primary fails (2nd) -> rotates to backup (failures == 1) -> 20s backoff.
+        assert!(announcer.finish_announce(&r3, Err(TrackerFailure { ..fail }), 120, &mut rng,));
+        assert!(announcer.tick(139).announces.is_empty());
+        let r4 = announcer.tick(140).announces.pop().ok_or("r4")?;
+        assert_eq!(r4.url, backup);
+
+        // Backup fails (2nd) -> rotates to primary (failures == 2) -> >= 300s backoff.
+        assert!(announcer.finish_announce(&r4, Err(fail), 140, &mut rng));
+        assert!(announcer.tick(140 + 299).announces.is_empty());
+        assert_eq!(announcer.tick(140 + 360).announces.len(), 1);
+        Ok(())
+    }
 }

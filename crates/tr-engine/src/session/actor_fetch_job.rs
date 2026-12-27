@@ -157,8 +157,11 @@ impl FetchJob {
         kind: ResponseKind,
         webseed: Option<&WebseedTask>,
         transferred: &mut u64,
-        (lazy_tls, net, idle): JobState<'_>,
+        (lazy_tls, net, mut idle): JobState<'_>,
     ) -> Result<Vec<u8>, EngineError> {
+        if let Some(pool) = idle.as_deref_mut() {
+            pool.set_degraded_window(net.degraded_window);
+        }
         let proxy = ProxyConfig::from_settings(self.raw_proxy.as_deref(), &self.env)?;
         let client = HttpClient {
             tls: shared_tls,

@@ -239,4 +239,55 @@ mod outcome_tests {
         assert_eq!(tel.discovery.tracker_udp_timeouts_by_phase, [1, 0, 0]);
         Ok(())
     }
+
+    #[tokio::test]
+    async fn udp_coalescing_counts_in_discovery_counters_and_cooldown_skips_dead_addr() -> R {
+        let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "udp-coalesce")?;
+        let (tx, mut rx) = UdpTx::channel();
+        actor.network.udp.tx = tx;
+        let opts = actor.udp_options();
+        let dead: std::net::SocketAddr = "8.8.8.8:6969".parse()?;
+        let alive: std::net::SocketAddr = "8.8.4.4:6969".parse()?;
+        let h1 = InfoHash::from_bytes([10; 20]);
+        let h2 = InfoHash::from_bytes([11; 20]);
+        actor.begin_udp_addresses(TrackerRequest::Scrape(vec![h1]), vec![dead, alive], opts)?;
+        actor.begin_udp_addresses(TrackerRequest::Scrape(vec![h2]), vec![dead, alive], opts)?;
+        assert_eq!(
+            actor
+                .network
+                .discovery
+                .announcer
+                .discovery_counters()
+                .udp_connect_coalesced(),
+            1
+        );
+        assert_eq!(rx.try_recv()?.destination, dead);
+        assert!(rx.try_recv().is_err());
+
+        // Expire the coalesced connect -> dead enters cooldown; fallback tries alive (coalesced!).
+        let expired = actor
+            .network
+            .discovery
+            .udp_tracker
+            .expire(Instant::now() + std::time::Duration::from_secs(120));
+        assert_eq!(expired.len(), 2);
+        assert!(
+            actor
+                .network
+                .discovery
+                .udp_tracker
+                .endpoint_cooldown(dead, Instant::now())
+                .is_some()
+        );
+
+        // Next request with [dead, alive] skips dead immediately and sends to alive.
+        actor.begin_udp_addresses(
+            TrackerRequest::Scrape(vec![InfoHash::from_bytes([12; 20])]),
+            vec![dead, alive],
+            actor.udp_options(),
+        )?;
+        assert_eq!(rx.try_recv()?.destination, alive);
+        assert!(rx.try_recv().is_err());
+        Ok(())
+    }
 }

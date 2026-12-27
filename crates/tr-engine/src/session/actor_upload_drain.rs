@@ -65,9 +65,12 @@ impl SessionActor {
                 .test(req.piece as usize)
                 .then(|| {
                     let cache = &self.inbox.state.cache;
-                    cache.get_slice(torrent.0, offset, req.length as usize)
-                });
-            if let Some(bytes) = bytes.flatten() {
+                    (!cache.is_empty() && cache.has_torrent_blocks(torrent.0))
+                        .then(|| cache.get_slice(torrent.0, offset, req.length as usize))
+                        .flatten()
+                })
+                .flatten();
+            if let Some(bytes) = bytes {
                 if *hits_left == 0 {
                     self.work.push_upload_front((peer, torrent, req));
                     break;

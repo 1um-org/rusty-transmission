@@ -18,6 +18,10 @@ pub struct ProcessTelemetry {
     pub rss_file_kib_now: u64,
     pub vm_hwm_kib: u64,
     pub vm_swap_kib_now: u64,
+    pub vm_data_kib_now: u64,
+    pub vm_size_kib_now: u64,
+    pub mem_metainfo_bytes: u64,
+    pub mem_torrent_buffers_bytes: u64,
     pub ctxt_switches_voluntary: u64,
     pub ctxt_switches_nonvoluntary: u64,
     pub io_bytes_available: bool,
@@ -55,6 +59,10 @@ impl Default for ProcessTelemetry {
             rss_file_kib_now: 0,
             vm_hwm_kib: 0,
             vm_swap_kib_now: 0,
+            vm_data_kib_now: 0,
+            vm_size_kib_now: 0,
+            mem_metainfo_bytes: 0,
+            mem_torrent_buffers_bytes: 0,
             ctxt_switches_voluntary: 0,
             ctxt_switches_nonvoluntary: 0,
             io_bytes_available: false,
@@ -93,6 +101,8 @@ impl ProcessTelemetry {
         self.rss_file_kib_now = sample.rss_file_kib;
         self.vm_hwm_kib = self.vm_hwm_kib.max(sample.vm_hwm_kib);
         self.vm_swap_kib_now = sample.vm_swap_kib;
+        self.vm_data_kib_now = sample.vm_data_kib_now;
+        self.vm_size_kib_now = sample.vm_size_kib_now;
         self.ctxt_switches_voluntary = sample.ctxt_switches_voluntary;
         self.ctxt_switches_nonvoluntary = sample.ctxt_switches_nonvoluntary;
         self.io_bytes_available = sample.io_bytes_available;

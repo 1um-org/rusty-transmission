@@ -71,6 +71,14 @@ impl Announcer {
         self.counters.webseed_backoff();
     }
 
+    pub fn note_udp_connect_coalesced(&mut self, count: u64) {
+        self.counters.note_udp_connect_coalesced(count);
+    }
+
+    pub const fn discovery_counters(&self) -> &crate::discovery::telemetry::DiscoveryCounters {
+        &self.counters
+    }
+
     pub fn net_counters(&mut self) -> &mut NetCounters {
         &mut self.counters.net
     }

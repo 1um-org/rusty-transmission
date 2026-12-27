@@ -57,6 +57,23 @@ impl PeerBook {
             d.dht_send_drops = d
                 .dht_send_drops
                 .saturating_add(s.send_drops.saturating_sub(seen.send_drops));
+            d.dht_inbound_queries = d
+                .dht_inbound_queries
+                .saturating_add(s.inbound_queries.saturating_sub(seen.inbound_queries));
+            d.dht_inbound_rate_limit_drops = d.dht_inbound_rate_limit_drops.saturating_add(
+                s.inbound_rate_limit_drops
+                    .saturating_sub(seen.inbound_rate_limit_drops),
+            );
+            d.dht_outbound_queries = d
+                .dht_outbound_queries
+                .saturating_add(s.outbound_queries.saturating_sub(seen.outbound_queries));
+            d.dht_outbound_timeouts = d
+                .dht_outbound_timeouts
+                .saturating_add(s.outbound_timeouts.saturating_sub(seen.outbound_timeouts));
+            d.dht_outbound_rate_limit_drops = d.dht_outbound_rate_limit_drops.saturating_add(
+                s.outbound_rate_limit_drops
+                    .saturating_sub(seen.outbound_rate_limit_drops),
+            );
             d.dht_stored_peers = s.stored_peers;
             *seen = s;
         }

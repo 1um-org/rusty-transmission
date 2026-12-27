@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeSet;
+use std::fmt;
 use std::future::Future;
 use std::io;
 use std::time::{Duration, Instant};
@@ -30,9 +31,77 @@ mod range;
 
 use super::{BlockRequest, WebseedRequest, WebseedSource};
 
-pub const MAX_CONNECTIONS: usize = 4;
+pub const MAX_CONNECTIONS: usize = 2;
 pub const TIMEOUT: Duration = Duration::from_secs(120);
 pub const IDLE_INTERVAL: Duration = Duration::from_secs(2);
+const BACKOFF_SECS: [u64; 4] = [5, 30, 120, 300];
+
+/// Closed set of webseed error reasons; the discriminant is the telemetry array index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(usize)]
+pub enum WebseedErrorReason {
+    HttpStatus = 0,
+    Timeout = 1,
+    RangeMismatch = 2,
+    Hash = 3,
+    Other = 4,
+}
+
+impl WebseedErrorReason {
+    pub const COUNT: usize = 5;
+
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WebseedFetchError {
+    HttpStatus(StatusCode),
+    RangeMismatch,
+}
+
+impl fmt::Display for WebseedFetchError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::HttpStatus(status) => write!(f, "webseed returned HTTP {status}"),
+            Self::RangeMismatch => f.write_str("webseed returned an unexpected range"),
+        }
+    }
+}
+
+impl std::error::Error for WebseedFetchError {}
+
+/// Classifies a webseed fetch error and reports whether it merits immediate long quarantine.
+pub(crate) fn classify_error(error: &EngineError) -> (WebseedErrorReason, bool) {
+    if let EngineError::Io(io_err) = error {
+        if let Some(ws_err) = io_err
+            .get_ref()
+            .and_then(|e| e.downcast_ref::<WebseedFetchError>())
+        {
+            return match ws_err {
+                WebseedFetchError::HttpStatus(status) => {
+                    let fatal = status.is_client_error()
+                        && !matches!(
+                            *status,
+                            StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_MANY_REQUESTS
+                        );
+                    (WebseedErrorReason::HttpStatus, fatal)
+                }
+                WebseedFetchError::RangeMismatch => (WebseedErrorReason::RangeMismatch, true),
+            };
+        }
+        if io_err.kind() == io::ErrorKind::TimedOut {
+            return (WebseedErrorReason::Timeout, false);
+        }
+        if io_err.kind() == io::ErrorKind::InvalidData
+            && io_err.to_string().contains("ignored the range request")
+        {
+            return (WebseedErrorReason::RangeMismatch, true);
+        }
+    }
+    (WebseedErrorReason::Other, false)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WebseedFileSpan {
@@ -118,11 +187,41 @@ impl Webseed {
     }
 
     pub fn finish(&mut self, ticket: WebseedTicket, success: bool, now: Instant) -> bool {
+        self.finish_outcome(ticket, success, false, now)
+    }
+
+    pub(crate) fn finish_with_error(
+        &mut self,
+        ticket: WebseedTicket,
+        error: Option<&EngineError>,
+        now: Instant,
+    ) -> (bool, Option<WebseedErrorReason>) {
+        match error {
+            None => (self.finish_outcome(ticket, true, false, now), None),
+            Some(err) => {
+                let (reason, fatal) = classify_error(err);
+                let ok = self.finish_outcome(ticket, false, fatal, now);
+                (ok, ok.then_some(reason))
+            }
+        }
+    }
+
+    fn finish_outcome(
+        &mut self,
+        ticket: WebseedTicket,
+        success: bool,
+        fatal: bool,
+        now: Instant,
+    ) -> bool {
         if !self.cancel(ticket) {
             return false;
         }
         if !success {
-            self.failed(now);
+            if fatal {
+                self.failed_severe(now);
+            } else {
+                self.failed(now);
+            }
         } else if !self.bad_piece && self.paused_until.is_none_or(|end| now >= end) {
             self.failures = 0;
         }
@@ -131,8 +230,19 @@ impl Webseed {
 
     fn failed(&mut self, now: Instant) {
         self.failures = self.failures.saturating_add(1);
-        let secs = [5, 15, 45, 120].get(self.failures.saturating_sub(1));
-        let secs = secs.copied().unwrap_or(120);
+        self.apply_backoff(now);
+    }
+
+    fn failed_severe(&mut self, now: Instant) {
+        self.failures = self.failures.saturating_add(1).max(3);
+        self.apply_backoff(now);
+    }
+
+    fn apply_backoff(&mut self, now: Instant) {
+        let secs = BACKOFF_SECS
+            .get(self.failures.saturating_sub(1))
+            .copied()
+            .unwrap_or(300);
         let until = now.checked_add(Duration::from_secs(secs));
         self.paused_until = self.paused_until.max(until);
     }
@@ -141,7 +251,7 @@ impl Webseed {
     pub(crate) fn piece_checked(&mut self, passed: bool, now: Instant) {
         if !passed {
             self.bad_piece = true;
-            self.failed(now);
+            self.failed_severe(now);
         } else if self.bad_piece {
             self.bad_piece = false;
             self.failures = 0;
@@ -239,7 +349,7 @@ impl HttpWebseedFetch<'_, '_> {
         let end = u64::from(length)
             .checked_sub(1)
             .and_then(|n| start.checked_add(n))
-            .filter(|_| length <= BlockInfo::BLOCK_SIZE)
+            .filter(|_| usize::try_from(length).is_ok_and(|n| n <= ResponseKind::Webseed.cap()))
             .ok_or_else(|| invalid("invalid webseed byte range"))?;
         let url = self.seed.url_for_file(path, multi_file)?;
         let range = ByteRange {
@@ -263,11 +373,19 @@ impl HttpWebseedFetch<'_, '_> {
         *transferred = before.saturating_add(response.body().len() as u64);
         let content_range = response.headers().get(CONTENT_RANGE);
         let content_range = content_range.and_then(|value| value.to_str().ok());
-        if response.status() != StatusCode::PARTIAL_CONTENT
-            || response.body().len() != length as usize
-            || !range::matches_range(content_range, range)
-        {
-            return Err(invalid("webseed returned an unexpected range"));
+        if response.status() != StatusCode::PARTIAL_CONTENT {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                WebseedFetchError::HttpStatus(response.status()),
+            )
+            .into());
+        }
+        if response.body().len() != length as usize || !range::matches_range(content_range, range) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                WebseedFetchError::RangeMismatch,
+            )
+            .into());
         }
         Ok(Bytes::from(response.into_body().into_vec()))
     }

@@ -79,6 +79,7 @@ pub(super) struct QueryStats {
     pub timeout: u64,
     pub krpc_errors: u64,
     pub send_drops: u64,
+    pub outbound_rate_limit_drops: u64,
     pub by_kind: [u64; 4],
 }
 
@@ -163,7 +164,12 @@ impl Queries {
             (Request::Publish(..), _) => return false,
         };
         let addr_key = (addr, kind.key());
-        if self.pending.len() >= MAX_PENDING || self.by_addr.contains_key(&addr_key) {
+        if self.by_addr.contains_key(&addr_key) {
+            return false;
+        }
+        if self.pending.len() >= MAX_PENDING {
+            self.stats.outbound_rate_limit_drops =
+                self.stats.outbound_rate_limit_drops.saturating_add(1);
             return false;
         }
         self.sequence = self.sequence.wrapping_add(1);
@@ -173,6 +179,8 @@ impl Queries {
         let [b0, b1, b2, b3, b4, b5, b6, b7, ..] = d.finalize();
         let tid: Tid = [b0, b1, b2, b3, b4, b5, b6, b7];
         if !self.send(addr, tid.to_vec(), KrpcBody::Query(q)) {
+            self.stats.outbound_rate_limit_drops =
+                self.stats.outbound_rate_limit_drops.saturating_add(1);
             return false;
         }
         self.pending

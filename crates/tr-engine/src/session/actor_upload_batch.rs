@@ -20,12 +20,17 @@ impl SessionActor {
         let batch_failed = worker.is_none();
         let mut counted = false;
         for (peer, req, res) in done.items {
+            let torrent_id = self.network.peers_by_id.get(&peer).copied();
             let should_count = !batch_failed || !counted;
             if self.finish_upload_counted(peer, req, res, should_count) {
                 counted = true;
             }
             // Counted once the request is settled, so a resubmitted read is one miss.
-            if !self.upload_held(peer, &req) {
+            // Bypass when the cache is empty or this torrent has no cached blocks.
+            if !self.upload_held(peer, &req)
+                && !self.inbox.state.cache.is_empty()
+                && torrent_id.is_some_and(|tid| self.inbox.state.cache.has_torrent_blocks(tid.0))
+            {
                 self.inbox.state.cache.note_upload_lookup(false);
             }
         }

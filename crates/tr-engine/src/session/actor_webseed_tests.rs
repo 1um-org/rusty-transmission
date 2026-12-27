@@ -154,13 +154,14 @@ async fn http_success_keeps_bad_hash_pause() -> TestResult {
     actor.finish_webseed(second, Ok(batch(&[1], 1)));
     assert!(next_task(&mut actor, Instant::now()).is_none());
 
-    let retry = next_task(&mut actor, Instant::now() + Duration::from_secs(5)).ok_or("retry")?;
+    let retry = next_task(&mut actor, Instant::now() + Duration::from_secs(120)).ok_or("retry")?;
     actor.finish_webseed(retry, Ok(batch(&[0], 0)));
     let failed = Instant::now();
     commit(&mut actor, id, 0, false);
-    assert!(next_task(&mut actor, failed + Duration::from_secs(14)).is_none());
-    let later = Instant::now() + Duration::from_secs(15);
+    assert!(next_task(&mut actor, failed + Duration::from_secs(299)).is_none());
+    let later = Instant::now() + Duration::from_secs(300);
     assert!(next_task(&mut actor, later).is_some());
+    assert_eq!(actor.work.webseeds.take_error_deltas(), [0, 0, 0, 2, 0]);
     Ok(())
 }
 
@@ -176,8 +177,8 @@ async fn last_piece_keeps_webseed_until_hash_result() -> TestResult {
         assert!(next_task(&mut actor, Instant::now()).is_none());
     }
     commit(&mut actor, id, 0, false);
-    assert!(next_task(&mut actor, Instant::now()).is_none());
-    let later = Instant::now() + Duration::from_secs(5);
+    assert!(next_task(&mut actor, Instant::now() + Duration::from_secs(119)).is_none());
+    let later = Instant::now() + Duration::from_secs(120);
     assert!(next_task(&mut actor, later).is_some());
     Ok(())
 }
@@ -188,24 +189,24 @@ fn only_a_good_piece_clears_bad_hash_failures() -> TestResult {
     let start = Instant::now();
     let at = |secs| start + Duration::from_secs(secs);
     seed.piece_checked(false, start);
-    assert_eq!([4, 5].map(|s| seed.available(at(s))), [0, 1]);
-    let ticket = seed.try_start(at(5)).ok_or("ticket")?;
-    assert!(seed.finish(ticket, true, at(6)));
-    assert_eq!(seed.available(at(6)), 1);
-    seed.piece_checked(false, at(6));
-    assert_eq!([20, 21].map(|s| seed.available(at(s))), [0, 1]);
-    seed.piece_checked(true, at(7));
-    assert_eq!([20, 21].map(|s| seed.available(at(s))), [0, 4]);
-    let ticket = seed.try_start(at(21)).ok_or("ticket")?;
-    assert!(seed.finish(ticket, false, at(21)));
-    let ticket = seed.try_start(at(26)).ok_or("ticket")?;
-    assert!(seed.finish(ticket, true, at(26)));
-    assert_eq!(seed.available(at(26)), 4);
+    assert_eq!([119, 120].map(|s| seed.available(at(s))), [0, 1]);
+    let ticket = seed.try_start(at(120)).ok_or("ticket")?;
+    assert!(seed.finish(ticket, true, at(121)));
+    assert_eq!(seed.available(at(121)), 1);
+    seed.piece_checked(false, at(121));
+    assert_eq!([420, 421].map(|s| seed.available(at(s))), [0, 1]);
+    seed.piece_checked(true, at(122));
+    assert_eq!([420, 421].map(|s| seed.available(at(s))), [0, 2]);
+    let ticket = seed.try_start(at(421)).ok_or("ticket")?;
+    assert!(seed.finish(ticket, false, at(421)));
+    let ticket = seed.try_start(at(426)).ok_or("ticket")?;
+    assert!(seed.finish(ticket, true, at(426)));
+    assert_eq!(seed.available(at(426)), 2);
     // A reset count must not let the next failure shorten a longer pause.
     for passed in [false, false, true, false] {
-        seed.piece_checked(passed, at(30));
+        seed.piece_checked(passed, at(430));
     }
-    assert_eq!([44, 45].map(|s| seed.available(at(s))), [0, 1]);
+    assert_eq!([729, 730].map(|s| seed.available(at(s))), [0, 1]);
     Ok(())
 }
 
@@ -256,7 +257,8 @@ async fn webseed_hash_backoff() -> TestResult {
         };
         assert_eq!(retry(now).is_some(), good || replaced);
         if !good && !replaced {
-            assert!(retry(now + Duration::from_secs(5)).is_some());
+            assert!(retry(now + Duration::from_secs(119)).is_none());
+            assert!(retry(now + Duration::from_secs(120)).is_some());
         }
     }
     Ok(())

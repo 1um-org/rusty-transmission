@@ -167,4 +167,8 @@ impl super::DueScrape {
     pub fn log_name(&self) -> String {
         super::tracker_log_name(&self.url)
     }
+
+    pub fn group_id(&self) -> String {
+        super::tracker_group_id(&self.url)
+    }
 }

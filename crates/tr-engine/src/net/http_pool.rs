@@ -7,6 +7,7 @@ use std::fmt;
 use std::future::Future;
 use std::io::{self, ErrorKind};
 use std::pin::Pin;
+use std::time::Duration;
 
 use bytes::Bytes;
 use http::header::CONNECTION;
@@ -16,9 +17,10 @@ use hyper::body::Incoming;
 use hyper::client::conn::http1::{self, Connection, SendRequest};
 use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::time::Instant;
 use tr_codec::BoundedBody;
 
-use super::dns::DnsSource;
+use super::dns::{DnsLookupKind, DnsSource};
 use super::http_body::{CHUNK_LIMIT, collect_response, invalid_data, is_redirect};
 use super::http_caps::ResponseKind;
 use super::http_client::{HttpClient, build_request};
@@ -33,6 +35,10 @@ type Driver = Pin<Box<Connection<TokioIo<Transport>, Empty<Bytes>>>>;
 
 /// At most this many idle sockets are kept; the oldest is closed when the pool is full.
 pub const MAX_IDLE: usize = 4;
+/// Idle HTTP connections expire after 60s, shorter than typical server-side timeouts.
+pub const HTTP_IDLE_TTL: Duration = Duration::from_secs(60);
+/// Idle HTTPS connections stay warm slightly longer (90s) to avoid repeated TLS handshakes.
+pub const HTTPS_IDLE_TTL: Duration = Duration::from_secs(90);
 
 /// One established HTTP/1.1 connection and the future that drives it.
 pub(super) struct Live {
@@ -129,11 +135,29 @@ impl PoolKey {
             redirected,
         }
     }
+
+    pub fn is_https(&self) -> bool {
+        self.https
+    }
+
+    pub fn idle_ttl(&self) -> Duration {
+        if self.https {
+            HTTPS_IDLE_TTL
+        } else {
+            HTTP_IDLE_TTL
+        }
+    }
+}
+
+struct IdleConn {
+    key: PoolKey,
+    live: Live,
+    last_used: Instant,
 }
 
 #[derive(Default)]
 pub struct KeepAlive {
-    idle: Vec<(PoolKey, Live)>,
+    idle: Vec<IdleConn>,
     counters: NetCounters,
 }
 
@@ -154,20 +178,51 @@ impl KeepAlive {
         self.counters.take_telemetry()
     }
 
-    pub(crate) fn holds(&self, key: &PoolKey) -> bool {
-        self.idle.iter().any(|(held, _)| held == key)
+    pub fn set_degraded_window(&mut self, degraded: bool) {
+        self.counters.set_degraded_window(degraded);
     }
 
-    fn take(&mut self, key: &PoolKey) -> Option<Live> {
-        let index = self.idle.iter().position(|(held, _)| held == key)?;
-        Some(self.idle.remove(index).1)
+    pub fn evict(&mut self, now: Instant) {
+        self.idle
+            .retain(|entry| now.saturating_duration_since(entry.last_used) < entry.key.idle_ttl());
+    }
+
+    pub(crate) fn holds(&self, key: &PoolKey) -> bool {
+        self.idle.iter().any(|entry| &entry.key == key)
+    }
+
+    fn take(&mut self, key: &PoolKey, now: Instant) -> Option<(Live, Duration)> {
+        self.evict(now);
+        let index = self.idle.iter().rposition(|entry| &entry.key == key)?;
+        let entry = self.idle.remove(index);
+        Some((entry.live, now.saturating_duration_since(entry.last_used)))
     }
 
     fn store(&mut self, key: PoolKey, live: Live) {
+        self.store_at(key, live, Instant::now());
+    }
+
+    pub(super) fn store_at(&mut self, key: PoolKey, live: Live, now: Instant) {
+        self.evict(now);
         while self.idle.len() >= MAX_IDLE {
             self.idle.remove(0);
         }
-        self.idle.push((key, live));
+        self.idle.push(IdleConn {
+            key,
+            live,
+            last_used: now,
+        });
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn store_duplex_for_test(
+        &mut self,
+        key: PoolKey,
+        stream: tokio::io::DuplexStream,
+        now: Instant,
+    ) -> Result<(), EngineError> {
+        self.store_at(key, Live::open(Box::new(stream)).await?, now);
+        Ok(())
     }
 }
 
@@ -188,21 +243,33 @@ impl HttpClient<'_> {
         let work = async {
             let (hits, mut answered) = (idle.counters.http_pool_hits, false);
             let first = self
-                .pooled(dns, idle, url, headers.clone(), redirected, |response| {
-                    answered = true;
-                    collect_response(response, kind)
-                })
+                .pooled(
+                    dns,
+                    idle,
+                    url,
+                    headers.clone(),
+                    (redirected, kind),
+                    |response| {
+                        answered = true;
+                        collect_response(response, kind)
+                    },
+                )
                 .await;
             if first.is_ok() || answered || idle.counters.http_pool_hits == hits {
                 return first;
             }
             idle.counters.pool_stale();
             let key = PoolKey::of(url, redirected);
-            idle.idle.retain(|(held, _)| *held != key);
-            self.pooled(dns, idle, url, headers, redirected, |response| {
-                collect_response(response, kind)
-            })
-            .await
+            idle.idle.retain(|entry| entry.key != key);
+            let retry = self
+                .pooled(dns, idle, url, headers, (redirected, kind), |response| {
+                    collect_response(response, kind)
+                })
+                .await;
+            if retry.is_ok() {
+                idle.counters.pool_retry_ok();
+            }
+            retry
         };
         tokio::time::timeout(self.timeout, work)
             .await
@@ -215,7 +282,7 @@ impl HttpClient<'_> {
         idle: &mut KeepAlive,
         url: &AllowedUrl,
         headers: HeaderMap,
-        redirected: bool,
+        (redirected, kind): (bool, ResponseKind),
         consume: F,
     ) -> Result<Response<B>, EngineError>
     where
@@ -225,19 +292,26 @@ impl HttpClient<'_> {
         let key = PoolKey::of(url, redirected);
         let request = build_request(url, headers, redirected)?;
         let mut reused = None;
-        if let Some(mut live) = idle.take(&key) {
+        if let Some((mut live, idle_age)) = idle.take(&key, Instant::now()) {
+            idle.counters.pool_idle_age(idle_age);
             if live.is_ready().await {
                 reused = Some(live);
             } else {
                 idle.counters.pool_stale();
             }
         }
-        idle.counters.pool(reused.is_some());
+        idle.counters.pool_for(key.is_https(), reused.is_some());
         let mut live = match reused {
             Some(live) => live,
             None => {
                 let stream = self
-                    .connect_dns(dns, url, redirected, &mut idle.counters)
+                    .connect_dns(
+                        dns,
+                        url,
+                        redirected,
+                        DnsLookupKind::from(kind),
+                        &mut idle.counters,
+                    )
                     .await?;
                 Live::open(stream).await?
             }

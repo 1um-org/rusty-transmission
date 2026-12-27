@@ -9,6 +9,8 @@ pub struct ProcSample {
     pub rss_file_kib: u64,
     pub vm_hwm_kib: u64,
     pub vm_swap_kib: u64,
+    pub vm_data_kib_now: u64,
+    pub vm_size_kib_now: u64,
     pub ctxt_switches_voluntary: u64,
     pub ctxt_switches_nonvoluntary: u64,
     pub io_bytes_available: bool,
@@ -28,6 +30,8 @@ struct StatusSample {
     rss_file_kib: u64,
     vm_hwm_kib: u64,
     vm_swap_kib: u64,
+    vm_data_kib_now: u64,
+    vm_size_kib_now: u64,
     threads_now: u64,
     ctxt_switches_voluntary: u64,
     ctxt_switches_nonvoluntary: u64,
@@ -55,6 +59,10 @@ fn parse_status(text: &str) -> StatusSample {
             s.vm_hwm_kib = parse_first_u64(rest);
         } else if let Some(rest) = line.strip_prefix("VmSwap:") {
             s.vm_swap_kib = parse_first_u64(rest);
+        } else if let Some(rest) = line.strip_prefix("VmData:") {
+            s.vm_data_kib_now = parse_first_u64(rest);
+        } else if let Some(rest) = line.strip_prefix("VmSize:") {
+            s.vm_size_kib_now = parse_first_u64(rest);
         } else if let Some(rest) = line.strip_prefix("Threads:") {
             s.threads_now = parse_first_u64(rest);
         } else if let Some(rest) = line.strip_prefix("voluntary_ctxt_switches:") {
@@ -141,6 +149,8 @@ pub fn sample_proc_self() -> ProcSample {
         rss_file_kib: st.rss_file_kib,
         vm_hwm_kib: st.vm_hwm_kib,
         vm_swap_kib: st.vm_swap_kib,
+        vm_data_kib_now: st.vm_data_kib_now,
+        vm_size_kib_now: st.vm_size_kib_now,
         ctxt_switches_voluntary: st.ctxt_switches_voluntary,
         ctxt_switches_nonvoluntary: st.ctxt_switches_nonvoluntary,
         io_bytes_available,
@@ -160,7 +170,8 @@ mod tests {
 
     #[test]
     fn status_parses_all_memory_thread_and_ctxt_fields() {
-        let text = "Name:\ttransmission-daemon\nVmHWM:\t  4567 kB\nVmRSS:\t  1234 kB\n\
+        let text = "Name:\ttransmission-daemon\nVmSize:\t 98765 kB\nVmData:\t 12345 kB\n\
+            VmHWM:\t  4567 kB\nVmRSS:\t  1234 kB\n\
             RssAnon:\t  900 kB\nRssFile:\t  334 kB\nVmSwap:\t    12 kB\nThreads:\t7\n\
             voluntary_ctxt_switches:\t888\nnonvoluntary_ctxt_switches:\t99\n";
         assert_eq!(
@@ -171,6 +182,8 @@ mod tests {
                 rss_file_kib: 334,
                 vm_hwm_kib: 4567,
                 vm_swap_kib: 12,
+                vm_data_kib_now: 12_345,
+                vm_size_kib_now: 98_765,
                 threads_now: 7,
                 ctxt_switches_voluntary: 888,
                 ctxt_switches_nonvoluntary: 99,
@@ -178,6 +191,10 @@ mod tests {
         );
         assert_eq!(parse_status(""), StatusSample::default());
         assert_eq!(parse_status("VmRSS:\tgarbage\n"), StatusSample::default());
+        assert_eq!(
+            parse_status("VmData:\tgarbage\nVmSize:\tnope\n"),
+            StatusSample::default()
+        );
     }
 
     #[test]
