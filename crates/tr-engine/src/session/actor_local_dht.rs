@@ -53,10 +53,15 @@ impl DhtAdmission {
         }
     }
 
-    /// Up to one page of refused hashes whose retry time has come.
-    fn take_ready(&mut self, now: i64, due: &BTreeMap<InfoHash, i64>) -> Vec<InfoHash> {
+    /// Up to `limit` refused hashes whose retry time has come.
+    fn take_ready(
+        &mut self,
+        limit: usize,
+        now: i64,
+        due: &BTreeMap<InfoHash, i64>,
+    ) -> Vec<InfoHash> {
         let mut ready = Vec::new();
-        while ready.len() < DHT_PAGE
+        while ready.len() < limit
             && let Some(&(at, hash)) = self.retry.first()
             && at <= now
         {
@@ -103,10 +108,18 @@ impl SessionActor {
             return;
         };
         let local = &mut self.network.local;
-        let mut hashes = local.dht_admit.take_ready(now, &local.dht_due);
-        if let (true, Some(end)) = (local.dht_sweeping, self.network.dht_end) {
+        let end = self.network.dht_end.filter(|_| local.dht_sweeping);
+        // One page of attempts per tick. A running sweep keeps half from the retries.
+        let share = if end.is_some() {
+            DHT_PAGE / 2
+        } else {
+            DHT_PAGE
+        };
+        let mut hashes = local.dht_admit.take_ready(share, now, &local.dht_due);
+        if let Some(end) = end {
             let lower = self.network.dht_cursor.map_or(Unbounded, Excluded);
-            let (mut last, mut seen, mut active) = (None, 0, Vec::new());
+            let (mut last, mut seen, mut active) = (self.network.dht_cursor, 0, Vec::new());
+            let mut full = false;
             for (&id, entry) in self
                 .inbox
                 .state
@@ -115,25 +128,37 @@ impl SessionActor {
                 .range((lower, Included(end)))
                 .take(DHT_PAGE)
             {
+                if self.is_torrent_dht_eligible(entry) {
+                    let hash = entry.torrent.info_hash;
+                    let local = &self.network.local;
+                    let due = local.dht_due.get(&hash).copied();
+                    let waiting = due.is_some_and(|at| local.dht_admit.retry.contains(&(at, hash)));
+                    // A retry taken above still has its old due time: never send it twice.
+                    if !waiting
+                        && PeerBook::dht_cooldown_allows(due, now)
+                        && !hashes.contains(&hash)
+                    {
+                        // Out of budget: the next tick resumes at this torrent.
+                        full = hashes.len() == DHT_PAGE;
+                        if full {
+                            break;
+                        }
+                        hashes.push(hash);
+                    }
+                    active.push((hash, id));
+                }
                 (last, seen) = (Some(id), seen + 1);
-                if !self.is_torrent_dht_eligible(entry) {
-                    continue;
-                }
-                let hash = entry.torrent.info_hash;
-                active.push((hash, id));
-                let local = &self.network.local;
-                let due = local.dht_due.get(&hash).copied();
-                let waiting = due.is_some_and(|at| local.dht_admit.retry.contains(&(at, hash)));
-                if !waiting && PeerBook::dht_cooldown_allows(due, now) {
-                    hashes.push(hash);
-                }
             }
             for (hash, id) in active {
                 self.network.dht_runtime.active_torrents.insert(hash, id);
             }
             self.network.dht_cursor = last;
-            self.network.local.dht_sweeping = seen == DHT_PAGE && last < Some(end);
+            self.network.local.dht_sweeping = full || (seen == DHT_PAGE && last < Some(end));
         }
+        // Retries take whatever the sweep left unused.
+        let local = &mut self.network.local;
+        let spare = DHT_PAGE - hashes.len();
+        hashes.extend(local.dht_admit.take_ready(spare, now, &local.dht_due));
         let next_due = now.saturating_add(PeerBook::DHT_TORRENT_INTERVAL_SECS);
         let local = &mut self.network.local;
         for hash in hashes {
@@ -156,6 +181,7 @@ mod tests {
     use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcQuery, KrpcReply};
     use tr_codec::{InfoHash, Port, json::Value, wire::BT_PROTOCOL_HEADER};
 
+    use crate::discovery::dht::DHT_COMMAND_CAPACITY;
     use crate::error::EngineError;
     use crate::net::{proxy::ProxyConfig, udp_mux::UdpTx};
     use crate::peer::PeerAddr;
@@ -264,6 +290,51 @@ mod tests {
             a.network.sockets.shutdown(),
             a.network.tasks.shutdown()
         );
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn dht_retry_due_on_the_sweep_page_is_sent_once() -> TestResult {
+        const NOW: i64 = 1_000;
+        let (mut a, tmp) = make_actor(&ManualClock::new(1_000_000), "dht-overlap")?;
+        let ((tx, rx), udp, dns) = (
+            dht_event_channel(),
+            a.network.udp.tx.clone(),
+            a.network.dns.clone(),
+        );
+        let (dir, seams, tasks) = (
+            &a.inbox.state.dirs.config,
+            &a.inbox.seams,
+            &mut a.network.tasks,
+        );
+        let prof = PrivacyProfile::UpstreamCompat;
+        let (pol, dht) =
+            PeerBook::start_test_dht(prof, "127.0.0.1", 8, dir, seams, udp, tx, tasks, dns, false)?;
+        (a.network.discovery.policy, a.network.discovery.dht) = (pol, Some(dht.clone()));
+        let port = Port::new(51413)?;
+        (a.network.dht, a.network.port) = (rx, Some(port));
+        let hash = InfoHash::from_bytes([7; 20]);
+        let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+        let params = PeerBook::add_params(hash, None, &dl, 1_000);
+        let _ = a.inbox.state.torrents.add(params)?;
+        let local = &mut a.network.local;
+        local.dht_admit.refuse(hash, NOW - 60, &mut local.dht_due);
+        a.announce_dht();
+        // Nothing yields, so the DHT task drains nothing: leave exactly one free slot.
+        for _ in 1..DHT_COMMAND_CAPACITY {
+            assert!(
+                dht.announce_torrent(InfoHash::from_bytes([1; 20]), port, false)
+                    .is_some()
+            );
+        }
+        a.announce_dht_page();
+        let local = &a.network.local;
+        assert_eq!(local.dht_admit.pending.len(), 1);
+        assert!(local.dht_admit.retry.is_empty());
+        let cooled = NOW + PeerBook::DHT_TORRENT_INTERVAL_SECS;
+        assert_eq!(local.dht_due.get(&hash), Some(&cooled));
+        a.network.discovery.dht = None;
+        tokio::join!(a.network.tasks.shutdown(), a.work.tasks.shutdown());
         Ok(())
     }
 
