@@ -11,6 +11,10 @@ fn bdict(p: &[(&[u8], BencValue)]) -> Vec<u8> {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario test covers tracker and DHT wire codecs"
+)]
 fn tracker_and_dht_codecs() -> Result<(), CodecError> {
     use CompactAddr::{V4 as C4, V6 as C6};
     use KrpcBody::{Query, Reply};

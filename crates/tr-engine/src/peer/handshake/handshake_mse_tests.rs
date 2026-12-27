@@ -69,6 +69,10 @@ async fn mse_four_step_rc4_and_key_directionality() -> TestResult {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario test covers plaintext and encrypted handshake modes"
+)]
 async fn encryption_modes_plaintext_ia_and_autodetect() -> TestResult {
     let p = peer(51415)?;
     let t_a = torrent(20, 0x44, b"-TR4140-aaaaaaaaaaaa", false);

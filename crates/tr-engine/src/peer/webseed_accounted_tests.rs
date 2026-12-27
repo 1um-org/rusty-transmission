@@ -121,6 +121,10 @@ async fn pad_files_are_zero_filled_and_keepalive_reuses_socket() -> TestResult {
 }
 
 #[tokio::test(flavor = "current_thread")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario test checks capped webseed reads and error classification"
+)]
 async fn coalesced_fetch_splits_at_one_mib_cap_and_gaps_and_classifies_errors() -> TestResult {
     use crate::net::http_caps::ResponseKind;
     use crate::peer::webseed::{WebseedErrorReason, WebseedFileSpan, classify_error};

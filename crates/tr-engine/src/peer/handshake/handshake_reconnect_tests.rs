@@ -1,6 +1,10 @@
 use super::*;
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario test checks timeout and reconnect planning"
+)]
 fn utp_failed_timeout_only_and_reconnect_plans() -> TestResult {
     let p = peer(51417)?;
     let t = torrent(40, 0x66, b"-TR4140-aaaaaaaaaaaa", false);

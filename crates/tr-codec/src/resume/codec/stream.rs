@@ -57,6 +57,10 @@ impl<'a> ResumeVisitor<'a> {
 }
 
 impl BencVisitor for ResumeVisitor<'_> {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one event handler validates the resume stream state machine"
+    )]
     fn on_event(&mut self, ev: BencEvent<'_>, span: Range<usize>) -> Result<(), CodecError> {
         if self.a.skip_depth > 0 {
             if is_open(&ev) {

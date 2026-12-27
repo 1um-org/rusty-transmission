@@ -3,6 +3,10 @@
 use super::rpc_keys::RPC_KEYS;
 
 /// Looks up `(current_tr5, legacy_tr4)` by Tr4 key spelling.
+#[expect(
+    clippy::too_many_lines,
+    reason = "legacy RPC key aliases are kept in one lookup table"
+)]
 pub(super) fn lookup_legacy(key: &str) -> Option<(&'static str, &'static str)> {
     let cur = match key {
         "activeTorrentCount" => "active_torrent_count",

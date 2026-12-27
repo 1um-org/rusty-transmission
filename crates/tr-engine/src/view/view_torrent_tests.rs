@@ -22,6 +22,10 @@ use crate::view::{TorrentGetFormat, TorrentGetMode, TorrentGetReq, ViewCursor, t
 use super::{TestResult, fixture, view};
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario test checks all aligned torrent object and table fields"
+)]
 fn full_torrent_object_and_table_have_all_eighty_aligned_fields() -> TestResult {
     let mut entry = fixture(7, 180)?;
     entry.torrent.state = TorrentState::Running;

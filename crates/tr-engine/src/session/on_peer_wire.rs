@@ -78,6 +78,10 @@ impl PeerBook {
         self.apply_wire_with_endgame(control, id, event, input, options, (now_ms, None))
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "wire events share one ordered peer and torrent state transition"
+    )]
     pub(in crate::session) fn apply_wire_with_endgame(
         &mut self,
         control: &mut PeerControl<'_>,

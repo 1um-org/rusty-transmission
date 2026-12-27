@@ -1,3 +1,5 @@
+too-many-lines-threshold = 150
+
 disallowed-types = [
     "std::sync::OnceLock",
     "std::sync::LazyLock",

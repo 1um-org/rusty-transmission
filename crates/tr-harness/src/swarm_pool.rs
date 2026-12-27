@@ -78,6 +78,10 @@ enum PoolEvent {
     },
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "pool execution keeps scheduling and teardown in one coordinated pass"
+)]
 fn run_pool(env: &PoolEnv<'_>, jobs: &[Job], budget: PoolBudget) -> Result<()> {
     if jobs.is_empty() {
         return Ok(());

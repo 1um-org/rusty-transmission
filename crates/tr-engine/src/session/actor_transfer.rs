@@ -76,6 +76,10 @@ impl SessionActor {
             self.work.disk_flush = Some(Instant::now() + Duration::from_millis(50));
         }
     }
+    #[expect(
+        clippy::too_many_lines,
+        reason = "wire disk flushing coordinates one ordered persistence pass"
+    )]
     pub(super) fn flush_wire_disk_if_needed(&mut self, force: bool) {
         if self.work.closing {
             return;

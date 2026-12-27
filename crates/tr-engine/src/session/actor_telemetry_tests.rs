@@ -60,6 +60,10 @@ async fn live_actor_path_reports_nonzero_counters() -> R {
 }
 
 #[tokio::test(flavor = "current_thread", start_paused = true)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario test checks the complete telemetry JSON command"
+)]
 async fn telemetry_json_command_drains_all_six_engine_sections() -> R {
     use crate::discovery::announcer::AnnounceEvent;
     use crate::error::EngineError;

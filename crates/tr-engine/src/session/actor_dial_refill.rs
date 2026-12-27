@@ -76,6 +76,10 @@ fn pick_requests(
 }
 
 impl SessionActor {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "peer refill keeps ordered selection and request accounting together"
+    )]
     pub(in crate::session::actor) fn refill_peer(
         &mut self,
         peer: PeerConnectionId,

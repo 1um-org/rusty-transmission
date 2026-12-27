@@ -125,6 +125,10 @@ async fn close(engine: Engine) {
 }
 
 #[tokio::test(flavor = "current_thread")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario test routes the supported methods through a live engine"
+)]
 async fn dispatches_each_method_through_the_live_engine() -> TestResult {
     let fixture = Fixture::new()?;
     let (engine, server) = fixture.engine(COMPAT).await?;

@@ -48,6 +48,10 @@ fn trunc<T>(r: Result<T, CodecError>) -> bool {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario test covers peer-wire and LTEP codecs"
+)]
 fn bt_and_ltep_codecs() -> Result<(), CodecError> {
     {
         use BtMsgId::*;

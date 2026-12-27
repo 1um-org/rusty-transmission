@@ -16,6 +16,10 @@ use crate::view::{TorrentGetFormat, TorrentGetId, TorrentGetIds, TorrentGetReq};
 use super::{Fixture, TestResult, obj, path_value};
 
 #[tokio::test(flavor = "current_thread")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario test exercises live engine commands and cleanup"
+)]
 async fn reactor_dispatches_engine_commands_and_hands_back_the_config_lock() -> TestResult {
     let fixture = Fixture::new()?;
     let config = fixture.config(PrivacyProfile::UpstreamCompat)?;

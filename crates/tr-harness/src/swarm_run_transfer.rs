@@ -13,6 +13,10 @@ fn wait_at(stage: &str, timeout: Duration, poll: impl FnMut() -> Result<bool>) -
     wait(timeout, poll).map_err(|err| fail(format!("{stage}: {err}")))
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one transfer round coordinates setup, observations, and teardown"
+)]
 pub(super) fn run_round<'scope, 'env: 'scope>(
     name: &str,
     work: &Path,
