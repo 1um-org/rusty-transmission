@@ -1,4 +1,4 @@
-//! Zero-PII JSON serializer for telemetry schema v1 snapshots.
+//! Zero-PII JSON serializer for telemetry snapshots.
 
 use super::telemetry::{
     MetaSnapshot, RpcTelemetrySnapshot, TELEMETRY_SCHEMA_VERSION, Telemetry, sanitize_build_commit,
@@ -147,7 +147,7 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
         u32: rss_ring_hour;
         num: rss_kib_start, rss_kib_now, rss_kib_peak, rss_anon_kib_now, rss_anon_kib_peak,
             rss_file_kib_now, vm_hwm_kib, vm_swap_kib_now, ctxt_switches_voluntary,
-            ctxt_switches_nonvoluntary, io_read_bytes, io_write_bytes, logical_disk_read_bytes,
+            ctxt_switches_nonvoluntary, prev_exit_reason, io_read_bytes, io_write_bytes, logical_disk_read_bytes,
             logical_disk_write_bytes, fds_now, fds_peak, fds_limit_soft, threads_now,
             threads_peak, cpu_user_ticks, cpu_sys_ticks, open_files_now, open_files_peak,
             open_files_hits, open_files_misses, open_files_evict_idle, open_files_evict_cap;
@@ -185,7 +185,7 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
             upload_queue_depth_peak, upload_credit_capped, upload_blocks_served,
             unchoked_peers_now, block_requests_sent, block_requests_cancelled,
             block_requests_timed_out, peer_snubs;
-        arr: strikes_by_reason;
+        arr: strikes_by_reason, corrupt_bytes_by_source, piece_hash_fail_by_source;
     );
     section!(out, "discovery", telemetry.discovery;
         bool: dht_effective_running;

@@ -1,4 +1,4 @@
-//! Frozen telemetry schema v1: exact key sets, leaf kinds and array lengths.
+//! Frozen telemetry schema v2: exact key sets, leaf kinds and array lengths.
 
 use serde_json::Value;
 
@@ -24,7 +24,7 @@ const SCHEMA: [(&str, Keys); 8] = [
     ("process", &[s("io_bytes_available"), s("rss_ring_hour"), s("rss_kib_start"),
         s("rss_kib_now"), s("rss_kib_peak"), s("rss_anon_kib_now"), s("rss_anon_kib_peak"),
         s("rss_file_kib_now"), s("vm_hwm_kib"), s("vm_swap_kib_now"),
-        s("ctxt_switches_voluntary"), s("ctxt_switches_nonvoluntary"), s("io_read_bytes"),
+        s("ctxt_switches_voluntary"), s("ctxt_switches_nonvoluntary"), s("prev_exit_reason"), s("io_read_bytes"),
         s("io_write_bytes"), s("logical_disk_read_bytes"), s("logical_disk_write_bytes"),
         s("fds_now"), s("fds_peak"), s("fds_limit_soft"), s("threads_now"), s("threads_peak"),
         s("cpu_user_ticks"), s("cpu_sys_ticks"), s("open_files_now"), s("open_files_peak"),
@@ -61,7 +61,8 @@ const SCHEMA: [(&str, Keys); 8] = [
         s("speed_up_peak_bps"), s("upload_queue_depth_now"), s("upload_queue_depth_peak"),
         s("upload_credit_capped"), s("upload_blocks_served"), s("unchoked_peers_now"),
         s("block_requests_sent"), s("block_requests_cancelled"), s("block_requests_timed_out"),
-        s("peer_snubs"), a("strikes_by_reason", 3)]),
+        s("peer_snubs"), a("strikes_by_reason", 3),
+        a("corrupt_bytes_by_source", 3), a("piece_hash_fail_by_source", 3)]),
     ("discovery", &[s("dht_effective_running"), s("tracker_http_ok"), s("tracker_http_err"),
         s("tracker_udp_ok"), s("tracker_udp_err"), s("dht_nodes_now"), s("dht_stored_peers"),
         s("dht_queries_sent"), s("dht_queries_ok"), s("dht_queries_timeout"),
@@ -90,8 +91,8 @@ fn is_valid_build_commit(commit: &str) -> bool {
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
 }
 
-/// Asserts the exact frozen schema v1 layout of one telemetry document.
-pub fn assert_schema_v1(doc: &Value) -> Result<(), Box<dyn std::error::Error>> {
+/// Asserts the exact frozen schema v2 layout of one telemetry document.
+pub fn assert_schema_v2(doc: &Value) -> Result<(), Box<dyn std::error::Error>> {
     let root = doc.as_object().ok_or("root object")?;
     assert_eq!(root.len(), SCHEMA.len(), "section set: {:?}", root.keys());
     for (name, keys) in SCHEMA {
@@ -106,7 +107,7 @@ pub fn assert_schema_v1(doc: &Value) -> Result<(), Box<dyn std::error::Error>> {
             );
             let commit = section.get("build_commit").and_then(Value::as_str);
             assert!(commit.is_some_and(is_valid_build_commit), "{commit:?}");
-            assert_eq!(section.get("schema_version"), Some(&Value::from(1)));
+            assert_eq!(section.get("schema_version"), Some(&Value::from(2)));
         }
         assert_eq!(section.len(), want, "{name} keys: {:?}", section.keys());
         for (key, len) in keys {

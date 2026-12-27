@@ -169,7 +169,7 @@ async fn telemetry_json_command_drains_all_six_engine_sections() -> R {
     let body = rx.await??;
     let v = parse(body.as_bytes())?;
     let u = |ptr: &str| v.pointer(ptr).and_then(Value::as_u64);
-    assert_eq!(u("/meta/schema_version"), Some(1));
+    assert_eq!(u("/meta/schema_version"), Some(2));
     assert_eq!(u("/reactor_disk/hook_runs"), Some(1));
     assert_eq!(u("/reactor_disk/hook_timeouts"), Some(1));
     assert_eq!(u("/reactor_disk/hook_nonzero"), Some(1));

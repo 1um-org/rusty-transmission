@@ -6,6 +6,7 @@ pub mod cli;
 #[doc(hidden)]
 pub mod config_load;
 pub mod entrypoint;
+mod exit_reason;
 pub mod healthcheck;
 pub mod panic_report;
 mod peer_port_file;

@@ -145,6 +145,7 @@ define_commands! {
     settings() -> Value => Settings;
     save_state() -> () => SaveState;
     drain_log() -> Vec<LogEntry> => DrainLog;
+    note_previous_exit(code: u64) -> () => NotePreviousExit;
 }
 
 impl EngineHandle {

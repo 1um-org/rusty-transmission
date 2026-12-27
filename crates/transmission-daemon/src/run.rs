@@ -1,6 +1,7 @@
 //! Single-threaded daemon runtime and shutdown ownership.
 
 use std::io;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use tokio::sync::watch;
@@ -58,6 +59,7 @@ impl DaemonApp {
         let start_paused = start_paused(&loaded.engine.raw_settings);
         let peer_port = crate::peer_port_file::settings_port(&loaded.engine.raw_settings);
         let port_file = PeerPortFile::from_env(&self.env, peer_port);
+        let config_dir = loaded.engine.config_dir.clone();
         let engine = Engine::start(
             loaded.engine,
             EngineSeams {
@@ -67,6 +69,10 @@ impl DaemonApp {
             lock,
         )
         .await?;
+        let previous_exit = crate::exit_reason::take(&config_dir);
+        if let Err(error) = engine.handle().note_previous_exit(previous_exit).await {
+            return Ok(fail_exit(engine, error.into(), SHUTDOWN_GRACE).await);
+        }
         if let Err(error) = boot_load_torrents(&engine.handle(), start_paused).await {
             return Ok(fail_exit(engine, error.into(), SHUTDOWN_GRACE).await);
         }
@@ -90,6 +96,7 @@ impl DaemonApp {
                 logs.flush();
                 let pid = std::process::id();
                 signals::notify(&self.env, &format!("READY=1\nMAINPID={pid}"));
+                let port_file = port_file.map(|file| (file, config_dir));
                 self.drive(engine, &mut signals, watcher, &mut logs, rpc, port_file)
                     .await
             }
@@ -106,8 +113,9 @@ impl DaemonApp {
         watcher: Option<Watchdir>,
         logs: &mut LogOutput,
         rpc: RpcDriver,
-        mut port_file: Option<PeerPortFile>,
+        port_file: Option<(PeerPortFile, PathBuf)>,
     ) -> Exit {
+        let (mut port_file, config_dir) = port_file.unzip();
         let RpcDriver {
             server,
             shutdown,
@@ -173,7 +181,11 @@ impl DaemonApp {
                 _ = tick.tick() => logs.flush(),
                 port = optional(port_file.as_mut().map(PeerPortFile::next_port)) => match port {
                     Ok(port) => PeerPortFile::apply_opt(port_file.as_mut(), &handle, port).await,
-                    Err(error) => break DriveExit::Stop(Err(error)),
+                    // `next_port` only fails when the sidecar's namespace changed.
+                    Err(error) => {
+                        config_dir.iter().for_each(|dir| crate::exit_reason::record_netns_rejoin(dir));
+                        break DriveExit::Stop(Err(error));
+                    }
                 },
                 result = watcher.poll_step() => {
                     let (added, errors) = watcher.take_telemetry();

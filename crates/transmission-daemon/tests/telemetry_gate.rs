@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde_json::json;
 
 use common::{Daemon, SESSION_ID, TestResult};
-use telemetry_support::schema::assert_schema_v1;
+use telemetry_support::schema::assert_schema_v2;
 use telemetry_support::{
     BASIC, PATH, assert_no_store, auth_settings, csrf, get, merged, ok_json, send,
 };
@@ -33,7 +33,7 @@ fn gate_enforces_csrf_auth_ip_and_host_on_telemetry() -> TestResult {
     let challenge = get(&d, "ok.example", None, None)?;
     assert_no_store(&challenge);
     let token = csrf(&challenge)?;
-    assert_schema_v1(&ok_json(&get(&d, "ok.example", None, Some(&token))?)?.1)?;
+    assert_schema_v2(&ok_json(&get(&d, "ok.example", None, Some(&token))?)?.1)?;
 
     let acl = json!({"rpc_whitelist_enabled":true,"rpc_whitelist":"192.0.2.5"});
     let ip = Daemon::start("tm-ip", &acl, false)?;
@@ -57,7 +57,7 @@ fn host_whitelist_is_strict_for_telemetry_even_with_valid_basic_auth() -> TestRe
     assert_eq!(denied.status, 421);
     assert_no_store(&denied);
     let token = csrf(&get(&d, "ok.example", Some(BASIC), None)?)?;
-    assert_schema_v1(&ok_json(&get(&d, "ok.example", Some(BASIC), Some(&token))?)?.1)?;
+    assert_schema_v2(&ok_json(&get(&d, "ok.example", Some(BASIC), Some(&token))?)?.1)?;
     // Upstream parity: valid Basic Auth still bypasses the Host check for POST rpc.
     let rpc = send(
         &d,

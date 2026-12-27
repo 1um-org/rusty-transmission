@@ -12,7 +12,7 @@ use tr_codec::crypto::sha1_digest;
 use tr_codec::metainfo::{AnnounceList, MakemetaInput, makemeta};
 
 use common::{Daemon, TestResult, bind_test_listener};
-use telemetry_support::schema::assert_schema_v1;
+use telemetry_support::schema::assert_schema_v2;
 use telemetry_support::{
     BASIC, PASS, assert_no_pii, auth_settings, cli, n, rpc, snapshot, telemetry,
 };
@@ -39,10 +39,10 @@ fn cli_exports_pure_json_over_tcp_and_unix_without_config_writes() -> TestResult
         std::thread::sleep(Duration::from_millis(300));
         let before = snapshot(&d.directory)?;
         let (raw, http) = telemetry(d, auth)?;
-        assert_schema_v1(&http)?;
+        assert_schema_v2(&http)?;
         assert_no_pii(&raw, &[PASS, "127.0.0.1"]);
         let exported = cli(d, auth.is_some())?;
-        assert_schema_v1(&exported)?;
+        assert_schema_v2(&exported)?;
         assert!(
             snapshot(&d.directory)? == before,
             "config bytes/metadata changed"
@@ -170,7 +170,7 @@ fn real_transfer_increments_counters_and_leaks_no_pii() -> TestResult {
             && n(&seen.1, "/transport/peers_peak") > 0)
     })?;
     let (raw, s) = seen;
-    assert_schema_v1(&s)?;
+    assert_schema_v2(&s)?;
     assert_no_pii(&raw, &[NAME, &hash, SUBDIR, PASS, "127.0.0.1"]);
     let linux = if cfg!(target_os = "linux") {
         "/process/rss_kib_now /process/rss_anon_kib_now /process/fds_now \
@@ -202,7 +202,7 @@ fn real_transfer_increments_counters_and_leaks_no_pii() -> TestResult {
         n(&s, "/transport/peers_tcp_now") + n(&s, "/transport/peers_utp_now")
     );
     let (raw, l) = telemetry(&leech, None)?;
-    assert_schema_v1(&l)?;
+    assert_schema_v2(&l)?;
     assert_no_pii(&raw, &[NAME, &hash, SUBDIR, "127.0.0.1"]);
     assert!(n(&l, "/meta/boot_unix_s") > 0 && n(&l, "/meta/cfg_peer_limit_global") > 0);
     assert!(n(&l, "/swarm/downloaded_bytes") > 0 && n(&l, "/transport/peers_peak") > 0);

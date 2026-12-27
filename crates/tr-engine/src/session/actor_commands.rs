@@ -102,6 +102,10 @@ impl SessionActor {
                 respond(reply, Ok(json))
             }
             EngineCommand::DrainLog(reply) => respond(reply, Ok(self.log.drain())),
+            EngineCommand::NotePreviousExit(code, reply) => {
+                self.telemetry.process.prev_exit_reason = code;
+                respond(reply, Ok(()))
+            }
         }
     }
 }

@@ -83,7 +83,7 @@ fn valid_json_with_all_sections_keys_and_array_lengths() -> TestResult {
         let len = |p: &str| v.pointer(p).and_then(Value::as_array).map(Vec::len);
         assert_eq!(
             v.pointer("/meta/schema_version").and_then(Value::as_u64),
-            Some(1)
+            Some(2)
         );
         assert_eq!(
             v.pointer("/meta/privacy_profile").and_then(Value::as_str),
@@ -103,6 +103,8 @@ fn valid_json_with_all_sections_keys_and_array_lengths() -> TestResult {
             ("/discovery/tracker_udp_timeouts_by_phase", 3),
             ("/reactor_disk/slow_handlers_by_kind", 10),
             ("/swarm/strikes_by_reason", 3),
+            ("/swarm/corrupt_bytes_by_source", 3),
+            ("/swarm/piece_hash_fail_by_source", 3),
             ("/discovery/tracker_latency_gt500_buckets", 4),
             ("/rpc/by_method", 24),
             ("/rpc/http_status", 10),

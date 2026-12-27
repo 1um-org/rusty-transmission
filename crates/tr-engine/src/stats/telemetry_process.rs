@@ -21,6 +21,8 @@ pub struct ProcessTelemetry {
     pub ctxt_switches_voluntary: u64,
     pub ctxt_switches_nonvoluntary: u64,
     pub io_bytes_available: bool,
+    /// Why the previous run exited: 0=unknown or ordinary, 1=netns_rejoin.
+    pub prev_exit_reason: u64,
     pub io_read_bytes: u64,
     pub io_write_bytes: u64,
     pub logical_disk_read_bytes: u64,
@@ -58,6 +60,7 @@ impl Default for ProcessTelemetry {
             ctxt_switches_voluntary: 0,
             ctxt_switches_nonvoluntary: 0,
             io_bytes_available: false,
+            prev_exit_reason: 0,
             io_read_bytes: 0,
             io_write_bytes: 0,
             logical_disk_read_bytes: 0,

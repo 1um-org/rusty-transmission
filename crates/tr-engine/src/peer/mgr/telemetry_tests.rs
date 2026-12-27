@@ -67,6 +67,7 @@ fn counters_accumulate_and_drain() {
     d.note_request_timeouts(4, 2);
     d.note_piece_hash(true, 16);
     d.note_piece_hash(false, 16);
+    d.note_corrupt_source(CorruptSource::Webseed, 16);
     d.note_speed(9, 3);
     d.note_speed(4, 8);
     d.absorb_pieces(PieceCounts {
@@ -108,6 +109,7 @@ fn counters_accumulate_and_drain() {
         (s.piece_hash_ok, s.piece_hash_fail, s.corrupt_bytes),
         (1, 1, 16)
     );
+    assert_eq!(s.corrupt_bytes_by_source, [0, 16, 0]);
     assert_eq!((s.downloaded_bytes, s.uploaded_bytes), (155, 7));
     assert_eq!((s.speed_down_peak_bps, s.speed_up_peak_bps), (9, 8));
     assert_eq!((s.upload_credit_capped, s.upload_blocks_served), (1, 1));
