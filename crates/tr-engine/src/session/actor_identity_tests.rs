@@ -3,15 +3,16 @@ use std::path::Path;
 use tr_codec::metainfo::{AnnounceList, MagnetMetainfo};
 use tr_codec::{InfoHash, PeerId, Port};
 
-use super::SessionActor;
-use super::actor_metadata::{MetadataDiskDone, MetadataInstallDone, MetadataKey, MetadataResult};
-use super::actor_verify::post::memleak_tests::boot_at;
+use super::test_boot::boot_at;
 use crate::discovery::announcer::{
     AnnounceEvent, AnnounceUpdate, DueAnnounce, TrackerCounts, TrackerFailure,
 };
 use crate::discovery::tracker_http::AnnounceRequest;
-use crate::peer::PeerDirection;
 use crate::seams::{ManualClock, RngMode};
+use crate::session::actor::SessionActor;
+use crate::session::actor::actor_metadata::{
+    MetadataDiskDone, MetadataInstallDone, MetadataKey, MetadataResult,
+};
 use crate::session::on_peer::PeerBook;
 use crate::torrent::magnet_dl::MagnetDownload;
 use crate::torrent::{TorrentId, TorrentState};
@@ -119,11 +120,10 @@ fn sent(a: &mut SessionActor, due: &DueAnnounce) -> Result<(PeerId, u32), crate:
 }
 
 fn shaken(a: &mut SessionActor, tag: u8) -> Result<PeerId, Box<dyn std::error::Error>> {
-    let ctx = a.handshake_context_for(PeerDirection::Inbound)?;
     let hash = InfoHash::from_bytes([tag; 20]);
-    Ok(ctx
-        .peer_id_for(hash)
-        .ok_or("torrent is not accepting handshakes")?)
+    let mut torrents = a.handshake_torrents().into_iter();
+    let found = torrents.find(|t| t.info_hash == hash);
+    Ok(found.ok_or("torrent is not accepting handshakes")?.peer_id)
 }
 
 /// The private and public announced identities, each checked against its handshake.

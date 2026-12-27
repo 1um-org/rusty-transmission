@@ -48,6 +48,19 @@ impl Announcer {
         }
     }
 
+    /// Queues a best-effort `stopped` under `identity`, the one the torrent is giving up.
+    /// Queue the `started` for the new identity afterwards.
+    pub fn retire_identity(&mut self, hash: InfoHash, identity: ([u8; 20], u32), now: i64) {
+        let now = self.mono(now);
+        for key in self.keys_of(hash) {
+            if let Some(tier) = self.tiers.get_mut(&key) {
+                tier.retiring = Some(identity);
+                tier.enqueue(AnnounceEvent::Stopped, now);
+            }
+            self.reindex(key);
+        }
+    }
+
     pub fn remove(&mut self, hash: InfoHash) {
         for key in self.keys_of(hash) {
             if let Some(tier) = self.tiers.remove(&key)

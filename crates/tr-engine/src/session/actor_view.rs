@@ -156,20 +156,8 @@ impl SessionActor {
         &mut self,
         announce: &'a DueAnnounce,
     ) -> Result<AnnounceRequest<'a>, EngineError> {
-        let private = self
-            .inbox
-            .state
-            .torrents
-            .id_by_hash(&announce.tier.info_hash)
-            .and_then(|id| self.inbox.state.torrents.torrents.get(&id))
-            .and_then(|entry| entry.torrent.metainfo.as_ref())
-            .is_some_and(|m| m.is_private);
         let (peer_id, key) = announce.retired.unwrap_or_else(|| {
-            let (id, key) = if private {
-                self.identity.of(announce.tier.info_hash)
-            } else {
-                (self.network.peer_id, self.network.tracker_key)
-            };
+            let (id, key) = self.identity_of(announce.tier.info_hash);
             (id.0, key)
         });
         let state = &self.inbox.state;
@@ -239,6 +227,8 @@ mod actor_view_tracker;
 #[path = "actor_view_tests.rs"]
 mod tests;
 
+#[path = "actor_identity.rs"]
+pub(super) mod actor_identity;
 #[path = "actor_view_metrics.rs"]
 mod actor_view_metrics;
 #[path = "actor_view_row.rs"]

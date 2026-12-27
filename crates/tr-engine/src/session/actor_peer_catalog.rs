@@ -100,15 +100,6 @@ impl HandshakeContext {
         self.catalog.index.is_some()
     }
 
-    #[cfg(test)]
-    pub(in crate::session::actor) fn peer_id_for(
-        &self,
-        hash: InfoHash,
-    ) -> Option<tr_codec::PeerId> {
-        let found = self.catalog.torrents.iter().find(|t| t.info_hash == hash);
-        found.map(|t| t.peer_id)
-    }
-
     pub(in crate::session::actor) async fn run_planned(
         mut self,
         mut transport: PeerTransport,
@@ -191,28 +182,7 @@ impl SessionActor {
     ) -> Result<HandshakeContext, EngineError> {
         self.drain_handshake_feedback();
         let (mode, outbound) = (self.encryption_mode(), direction == PeerDirection::Outbound);
-        let all = &self.inbox.state.torrents.torrents;
-        let accepted: Vec<_> = all
-            .values()
-            .filter(|e| self.accepts_handshake(e))
-            .map(|e| {
-                let private = e.torrent.metainfo.as_ref().is_some_and(|m| m.is_private);
-                (e.torrent.id, e.torrent.info_hash, private)
-            })
-            .collect();
-        let torrents = accepted
-            .into_iter()
-            .map(|(torrent, info_hash, private)| HandshakeTorrent {
-                torrent,
-                info_hash,
-                peer_id: if private {
-                    self.identity.of(info_hash).0
-                } else {
-                    self.network.peer_id
-                },
-                private,
-            })
-            .collect();
+        let torrents = self.handshake_torrents();
         let index = (!outbound).then(|| self.network.mse_index.clone());
         let (policy, utp_failed) = (self.network.discovery.policy, None);
         let catalog = TorrentCatalog {

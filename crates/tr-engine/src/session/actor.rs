@@ -22,11 +22,6 @@ mod actor_disk_queue;
 mod actor_disk_queue_tests;
 #[path = "actor_fetch.rs"]
 mod actor_fetch;
-#[path = "actor_identity.rs"]
-mod actor_identity;
-#[cfg(test)]
-#[path = "actor_identity_tests.rs"]
-mod actor_identity_tests;
 #[path = "actor_layout.rs"]
 mod actor_layout;
 #[path = "actor_local.rs"]
@@ -83,7 +78,7 @@ pub(super) struct SessionActor {
     log: LogRing,
     lock: ConfigLock,
     network: Network,
-    identity: actor_identity::PeerIdentity,
+    identity: actor_view::actor_identity::PeerIdentity,
     work: Work,
     reload_pin: ReloadPin,
     revision: u64,
@@ -109,17 +104,16 @@ impl SessionActor {
             dns,
             reload_pin.live_rpc_port(),
         )?;
-        let identity = actor_identity::PeerIdentity::load(&inbox.state.dirs.config)?;
         let mut telemetry = Telemetry::default();
         let now = u64::try_from(inbox.seams.clock.now_unix()).unwrap_or(0);
         telemetry.record_proc_sample(sample_proc_self(), now);
         let session_id = format!("{:016x}", inbox.seams.rng.next_u64()?);
         Ok(Self {
+            identity: actor_view::actor_identity::PeerIdentity::load(&inbox.state.dirs.config)?,
             inbox,
             log,
             lock,
             network,
-            identity,
             work,
             reload_pin,
             revision: 0,
