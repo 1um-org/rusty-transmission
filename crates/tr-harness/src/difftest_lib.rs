@@ -210,7 +210,7 @@ fn dh_known_answer(index: u32, output: &mut Transcript) -> Result<(), HarnessErr
 fn constants(output: &mut Transcript) -> Result<(), HarnessError> {
     ensure(
         (RPC_VERSION, RPC_VERSION_MIN, RPC_VERSION_SEMVER) == (19, 14, "6.0.1")
-            && SESSION_GET_KEYS.len() == 62
+            && SESSION_GET_KEYS.len() == 65
             && CLIENTS.len() == 131,
         "session/RPC constants",
     )?;
