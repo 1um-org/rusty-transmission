@@ -134,6 +134,24 @@ fn undo_dial_attempt_restores_deferred_candidate_without_cooldown() -> R {
 }
 
 #[test]
+fn undo_dial_attempt_preserves_previous_attempt_and_backoff() -> R {
+    let (mut m, tor, bl) = manager();
+    let addr = sock(9);
+    m.add_candidate(tor, addr, PeerSource::Tracker, &bl)?;
+    assert_eq!(m.next_dial_candidates(1000, 1, 30, &bl).len(), 1);
+    assert_eq!(m.next_dial_candidates(1030, 1, 30, &bl).len(), 1);
+    m.undo_dial_attempt(tor, addr, 1030);
+    let stamp = m
+        .swarm(tor)
+        .and_then(|s| s.candidates.get(&addr))
+        .map(|c| c.last_attempt_sec);
+    assert_eq!(stamp, Some(1000));
+    assert!(m.next_dial_candidates(1029, 1, 30, &bl).is_empty());
+    assert_eq!(m.next_dial_candidates(1030, 1, 30, &bl).len(), 1);
+    Ok(())
+}
+
+#[test]
 fn torrent_limit_update_applies_to_existing_swarm() -> R {
     let (mut m, tor, bl) = manager();
     for n in 1..=50 {

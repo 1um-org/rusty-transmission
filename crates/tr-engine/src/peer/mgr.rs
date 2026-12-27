@@ -131,6 +131,7 @@ impl PeerManager {
         if let Some(s) = self.swarms.get_mut(&tor) {
             s.candidates.values_mut().for_each(|c| {
                 (c.last_attempt_sec, c.fail_count, c.timed_out) = (0, 0, false);
+                c.prev_attempt_sec = 0;
                 c.last_redial = None;
             });
         }
@@ -180,6 +181,7 @@ impl PeerManager {
             source,
             priority,
             last_attempt_sec,
+            prev_attempt_sec: 0,
             banned,
             fail_count,
             utp_capable: None,

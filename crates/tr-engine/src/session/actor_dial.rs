@@ -77,25 +77,23 @@ impl SessionActor {
     }
 
     pub(super) fn dial_staggered_utp_fallbacks(&mut self) {
-        if self.network.port.is_none()
-            || self.work.closing
-            || self.network.dial.proxy.is_some()
-            || self.network.handshakes.is_full_for(false)
-        {
+        if self.network.port.is_none() || self.work.closing || self.network.dial.proxy.is_some() {
             return;
         }
         let (_, tcp_ok, _) = transport_prefs(&self.inbox.config.raw_settings);
         if !tcp_ok {
             return;
         }
+        self.network.handshakes.drain_released();
         let due = self.network.handshakes.due_utp_staggered_dials(
             &self.network.dial.waiting,
             Instant::now(),
             STAGGERED_TCP_DELAY,
         );
         let mono_secs = (self.now_utp() / 1000) as i64;
-        for (_id, hash, peer) in due {
+        for (id, hash, peer) in due {
             let Some(tid) = self.inbox.state.torrents.id_by_hash(&hash) else {
+                self.network.handshakes.note_utp_staggered(id);
                 continue;
             };
             if !self
@@ -106,16 +104,25 @@ impl SessionActor {
                 .get(&tid)
                 .is_some_and(accepts_wire)
             {
+                self.network.handshakes.note_utp_staggered(id);
                 continue;
             }
-            let ip = peer.socket_addr().ip();
+            let endpoint = peer.socket_addr();
+            let ip = endpoint.ip();
             if self.is_ip_blocked(ip) || self.network.strikes.is_banned(ip, mono_secs) {
                 self.network
                     .manager
                     .note_pre_admission_reject(PreAdmissionRejectReason::BannedOrBlocked);
+            } else if let Some(reason) =
+                self.outbound_dial_conflict(Some(tid), hash, endpoint, true)
+            {
+                self.network.manager.note_pre_admission_reject(reason);
+            } else if !self.network.handshakes.can_accept_peer(ip, false)
+                || self.dial_tcp_inner(peer, hash, None, true).is_err()
+            {
                 continue;
             }
-            let _ = self.dial_tcp_inner(peer, hash, None, true);
+            self.network.handshakes.note_utp_staggered(id);
         }
     }
 

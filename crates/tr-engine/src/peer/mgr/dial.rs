@@ -143,11 +143,10 @@ impl PeerManager {
         };
         if let Some(c) = s.candidates.get_mut(&addr)
             && c.last_attempt_sec == stamped_sec
+            && let Some((_, reason)) = c.last_redial.take_if(|(stamp, _)| *stamp == stamped_sec)
         {
-            c.last_attempt_sec = 0;
-            if let Some((_, reason)) = c.last_redial.take_if(|(stamp, _)| *stamp == stamped_sec) {
-                self.tele.undo_redial(reason);
-            }
+            c.last_attempt_sec = c.prev_attempt_sec;
+            self.tele.undo_redial(reason);
         }
         if let Some(cd) = s.seed_cooldowns.get_mut(&addr)
             && let Some(repeat) = cd.undo_retry(stamped_sec)

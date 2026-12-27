@@ -110,6 +110,7 @@ impl PeerManager {
                         RedialReason::Fresh
                     };
                     self.tele.record_redial(reason);
+                    c.prev_attempt_sec = c.last_attempt_sec;
                     c.last_attempt_sec = now_sec;
                     c.last_redial = Some((now_sec, reason));
                 }

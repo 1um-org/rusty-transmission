@@ -172,10 +172,11 @@ impl<T: Send + 'static> PendingHandshakes<T> {
                 due.push((id, hash, peer));
             }
         }
-        for &(id, _, _) in &due {
-            self.utp_staggered_tcp.insert(id);
-        }
         due
+    }
+
+    pub(crate) fn note_utp_staggered(&mut self, id: UtpConnectionId) {
+        self.utp_staggered_tcp.insert(id);
     }
 
     pub(crate) fn take_failed(&mut self) -> Vec<(DialKey, bool)> {

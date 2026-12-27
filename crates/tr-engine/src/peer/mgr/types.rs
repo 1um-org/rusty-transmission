@@ -25,6 +25,7 @@ pub struct Candidate {
     pub source: PeerSource,
     pub priority: u32,
     pub last_attempt_sec: i64,
+    pub(in crate::peer::mgr) prev_attempt_sec: i64,
     pub banned: bool,
     pub fail_count: u8,
     pub utp_capable: Option<bool>,
