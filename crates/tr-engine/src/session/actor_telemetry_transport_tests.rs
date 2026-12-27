@@ -55,8 +55,8 @@ async fn transport_gauges_and_utp_inflight_survive_rebind() -> Res {
     };
     assert!(actor.network.utp.handle_command(cmd, 2).is_ok());
     let json = actor.telemetry_json(&RpcTelemetrySnapshot::default());
-    assert!(json.contains("\"utp_inflight_bytes_now\":3000"));
-    assert!(json.contains("\"utp_inflight_bytes_peak\":3000"));
+    assert!(json.contains("\"utp_buffered_bytes_now\":3000"));
+    assert!(json.contains("\"utp_buffered_bytes_peak\":3000"));
     assert!(json.contains("\"peers_tcp_now\":1"));
     assert!(json.contains("\"peers_utp_now\":1"));
 
@@ -67,7 +67,7 @@ async fn transport_gauges_and_utp_inflight_survive_rebind() -> Res {
     actor.rebind_network(raw).await?;
     let t = &actor.telemetry.transport;
     assert_eq!(
-        (t.utp_inflight_bytes_now, t.utp_inflight_bytes_peak),
+        (t.utp_buffered_bytes_now, t.utp_buffered_bytes_peak),
         (0, 3000)
     );
     assert_eq!((t.peers_now, t.peers_tcp_now, t.peers_utp_now), (0, 0, 0));

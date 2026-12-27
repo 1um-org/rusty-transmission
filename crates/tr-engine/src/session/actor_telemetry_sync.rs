@@ -5,8 +5,7 @@ use crate::discovery::dht::{DhtHandle, DhtTelemetrySnapshot};
 use crate::disk::open_files::{OpenFiles, OpenFilesDeltas};
 use crate::session::actor::actor_work::{VerifyCompletion, VerifySlot, VerifyWork};
 use crate::session::actor::{Network, SessionActor};
-use crate::stats::telemetry::{MetaSnapshot, ProcessTelemetry, Telemetry};
-use crate::torrent::{TorrentState, state::is_done};
+use crate::stats::telemetry::{ProcessTelemetry, Telemetry};
 
 pub(in crate::session) fn add1(slot: &mut u64, n: u64) {
     *slot = slot.saturating_add(n);
@@ -88,8 +87,8 @@ pub(in crate::session::actor) fn drain_net(tel: &mut Telemetry, n: &mut Network)
     add1(&mut t.utp_burst_cap_hits, u.burst_cap_hits);
     add1(&mut t.utp_rx_drops, u.rx_drops);
     add1(&mut t.utp_malformed_closes, u.malformed_closes);
-    t.utp_inflight_bytes_now = u.inflight_bytes_now;
-    t.utp_inflight_bytes_peak = t.utp_inflight_bytes_peak.max(u.inflight_bytes_peak);
+    t.utp_buffered_bytes_now = u.inflight_bytes_now;
+    t.utp_buffered_bytes_peak = t.utp_buffered_bytes_peak.max(u.inflight_bytes_peak);
     tel.swarm.unchoked_peers_now = n.book.unchoked_count();
     add1(&mut tel.discovery.pex_peers, n.book.take_pex_peers());
     n.manager.drain_telemetry(tel);
@@ -269,27 +268,5 @@ impl SessionActor {
             fold_files(&mut self.telemetry.process, &mut w.files);
         }
         self.work.verifying = VerifySlot::Idle;
-    }
-
-    #[inline(never)]
-    pub(in crate::session::actor) fn torrent_counts(&self) -> MetaSnapshot {
-        let mut m = MetaSnapshot::default();
-        for e in self.inbox.state.torrents.torrents.values() {
-            m.torrents_total += 1;
-            m.torrents_errored += u64::from(self.reports_error(e));
-            match e.torrent.state {
-                TorrentState::Stopped => m.torrents_paused += 1,
-                TorrentState::Running => {
-                    m.torrents_active += 1;
-                    if is_done(e) {
-                        m.torrents_seeding += 1;
-                    } else {
-                        m.torrents_downloading += 1;
-                    }
-                }
-                TorrentState::Queued | TorrentState::Verifying | TorrentState::Relocating(_) => {}
-            }
-        }
-        m
     }
 }

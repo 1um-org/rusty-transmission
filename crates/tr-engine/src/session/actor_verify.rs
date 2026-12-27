@@ -45,6 +45,7 @@ impl SessionActor {
             }
         };
         self.fold_verify_files(next.as_mut());
+        let no_data = next.is_none() && any_found == Some(false);
         let st = &mut self.inbox.state;
         if any_found == Some(true)
             && let Some(h) = st.torrents.torrents.get(&id).map(|e| e.torrent.info_hash)
@@ -90,6 +91,8 @@ impl SessionActor {
         if matches!(step, VerifyStep::Finished | VerifyStep::Piece(_, _, true)) {
             let done = self.tel().verify_completed.saturating_add(1);
             self.tel().verify_completed = done;
+            let t = self.tel();
+            t.verify_completed_no_data = t.verify_completed_no_data.saturating_add(no_data.into());
             let torrents = &mut self.inbox.state.torrents;
             let finished = on_verify_result(torrents, id, vgen, VerifyResult::Finished, now);
             let finished = matches!(finished, Ok(true));

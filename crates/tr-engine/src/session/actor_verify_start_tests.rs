@@ -146,6 +146,7 @@ async fn missing_files_hash_zero_bytes_and_errored_verify_is_not_completed()
     actor.start_verify()?;
     drain(&mut actor).await?;
     assert_eq!(verify_counts(&mut actor), (1, 1, 0));
+    assert_eq!(actor.tel().verify_completed_no_data, 1);
     // A download dir below a regular file cannot be opened: the verify errors out.
     let blocker = tmp.0.join("blocker");
     std::fs::write(&blocker, b"x")?;
@@ -162,6 +163,35 @@ async fn missing_files_hash_zero_bytes_and_errored_verify_is_not_completed()
     drain(&mut actor).await?;
     let (enq, done, bytes) = verify_counts(&mut actor);
     assert_eq!((enq, done, bytes), (2, 1, 0));
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn torrent_counts_cover_every_state_and_stalled_downloads() -> Result<(), Box<dyn Error>> {
+    let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "counts")?;
+    let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+    let states = [
+        TorrentState::Queued,
+        TorrentState::Verifying,
+        TorrentState::Running,
+        TorrentState::Running,
+    ];
+    for (n, state) in (0u8..).zip(states) {
+        let files = [("c.bin", false)];
+        let id = add_tor(&mut actor, 0x40 + n, vec![[n; 20]], &files, &dl, 110)?;
+        let torrents = &mut actor.inbox.state.torrents.torrents;
+        let entry = torrents.get_mut(&id).ok_or("entry")?;
+        entry.torrent.state = state;
+        entry.flags.verify_state = crate::torrent::state::VerifyState::None;
+        // Only the last one has been idle longer than the stall limit.
+        entry.flags.last_active_mono_ms = Some(if n == 3 { 0 } else { u64::MAX });
+    }
+    actor.inbox.state.torrents.queue_cfg.queue_stalled_minutes = 0;
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let m = actor.torrent_counts();
+    assert_eq!((m.torrents_total, m.torrents_downloading), (4, 2));
+    assert_eq!((m.torrents_queued, m.torrents_verifying), (1, 1));
+    assert_eq!((m.torrents_relocating, m.torrents_stalled), (0, 1));
     Ok(())
 }
 

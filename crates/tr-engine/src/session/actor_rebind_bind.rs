@@ -187,7 +187,7 @@ impl SessionActor {
         let mut old = replace(&mut self.network, next);
         // Fold the outgoing network's counters before it is torn down.
         drain_net(&mut self.telemetry, &mut old);
-        self.telemetry.transport.utp_inflight_bytes_now = 0;
+        self.telemetry.transport.utp_buffered_bytes_now = 0;
         old.tracker_jobs.clear();
         let net = &mut self.network;
         (net.peer_id, net.tracker_key, net.layout_epoch) =

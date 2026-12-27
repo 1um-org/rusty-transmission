@@ -17,6 +17,8 @@ use crate::stats::telemetry::{MetaSnapshot, RpcTelemetrySnapshot, build_commit, 
 use crate::stats::{json, proc::ProcSample, proc::sample_proc_self, telemetry::HandlerKind};
 use crate::torrent::TorrentId;
 
+#[path = "actor_telemetry_counts.rs"]
+mod counts;
 #[path = "actor_telemetry_sync.rs"]
 pub(super) mod sync;
 #[path = "actor_telemetry_throttle.rs"]

@@ -80,6 +80,8 @@ pub struct ReactorDiskTelemetry {
     pub block_pool_spare_bytes: u64,
     pub verify_enqueued: u64,
     pub verify_completed: u64,
+    /// The share of `verify_completed` that found no data, so hashed nothing.
+    pub verify_completed_no_data: u64,
     pub verify_cancelled: u64,
     pub verify_superseded: u64,
     pub verify_bytes_hashed: u64,
@@ -166,8 +168,8 @@ pub struct TransportTelemetry {
     pub utp_rx_drops: u64,
     pub utp_malformed_closes: u64,
     /// Bytes buffered in all uTP receive and send queues, not only unacknowledged ones.
-    pub utp_inflight_bytes_now: u64,
-    pub utp_inflight_bytes_peak: u64,
+    pub utp_buffered_bytes_now: u64,
+    pub utp_buffered_bytes_peak: u64,
     pub disconnects_redundant_seed: u64,
     pub disconnects_limit_refusal: u64,
     pub disconnects_eviction: u64,
