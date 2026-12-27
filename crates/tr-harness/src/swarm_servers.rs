@@ -229,7 +229,7 @@ mod tests {
             }
         }
 
-        let path = std::env::temp_dir().join(format!("tr-swarm-routes-{}", std::process::id()));
+        let path = crate::temp_root::unique_temp_root("tr-swarm-routes");
         fs::create_dir(&path)?;
         let workspace = Workspace(path);
         let route_file = workspace.0.join("tracker-routes.json");

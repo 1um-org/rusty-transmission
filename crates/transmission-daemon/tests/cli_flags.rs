@@ -7,6 +7,9 @@ use serde_json::{Value, json};
 use tr_engine::{EnvMode, PrivacyProfile, VERSION};
 use transmission_daemon::cli::Cli;
 
+#[path = "../../tr-engine/src/seams/temp_root.rs"]
+mod temp_root;
+
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn command() -> Command {
@@ -17,7 +20,7 @@ fn command() -> Command {
 
 #[test]
 fn settings_dump_combines_file_environment_and_cli() -> TestResult {
-    let config = std::env::temp_dir().join(format!("tr-cli-{}", std::process::id()));
+    let config = temp_root::unique_temp_root("tr-cli");
     fs::create_dir(&config)?;
     let output = (|| {
         fs::write(

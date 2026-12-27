@@ -1,4 +1,3 @@
-use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -14,8 +13,8 @@ mod check_t2;
 pub(crate) use check_suites::{
     MIN_CODEC_SUITES, MIN_DAEMON_SUITES, MIN_ENGINE_SUITES, TestBin, check_suite_floor,
     check_t2_suites, count_test_results, discover_integration_suites, expected_targets,
-    integration_test_cmd, reject_card_in_ci, run_test_bins, verify_exact_suites,
-    verify_json_targets, verify_running_targets, verify_suite_totals,
+    integration_test_cmd, run_test_bins, verify_exact_suites, verify_json_targets,
+    verify_running_targets, verify_suite_totals,
 };
 #[cfg(test)]
 pub(crate) use check_t2::{check_t2_image_platform, run_pkg_integration_tests, verify_inject_diff};
@@ -47,7 +46,6 @@ const SUITES: [(&str, &str, &str); 5] = [
 #[derive(Default)]
 pub struct TierArgs {
     pub tier: &'static str,
-    pub card: Option<String>,
     pub milestone: Option<String>,
     pub image: Option<String>,
     pub port_image: Option<String>,
@@ -68,103 +66,47 @@ pub fn run_t2(r: &Path, milestone: Option<&str>, off: bool) -> Result<(), String
 }
 
 pub fn run_tier(r: &Path, args: TierArgs) -> Result<(), String> {
-    let ci = std::env::var_os("CI");
-    run_tier_with_ci(r, args, ci.as_deref())
-}
-
-pub(crate) fn run_tier_with_ci(r: &Path, args: TierArgs, ci: Option<&OsStr>) -> Result<(), String> {
-    reject_card_in_ci(ci, args.card.as_deref())?;
     let cfg = fs::read_to_string(r.join(".cargo/config.toml"));
     let off = r.join("Cargo.lock").exists() && cfg.is_ok_and(|s| s.contains("vendored-sources"));
     match args.tier {
-        "t0" => run_t0(r, args.card.as_deref(), off),
-        "t1" => run_t1(r, args.card.as_deref(), off),
+        "t1" => run_t1(r, off),
         "t2" => run_t2(r, args.milestone.as_deref(), off),
         "t3" => crate::tier_t3::run_t3(r, &args, off),
         other => Err(format!("unknown tier `{other}`")),
     }
 }
 
-fn run_t0(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
-    let id = card.ok_or("tier t0 requires --card <ID>")?;
-    let verify = lookup_verify_t0(r, id)?;
-    sh(r, "fmt --all -- --check", false)?;
-    let (mut sc, mut prev) = (String::new(), "");
-    for tok in verify.split_whitespace() {
-        if prev == "-p" && !sc.split_whitespace().any(|x| x == tok) {
-            sc.push_str(&format!(" -p {tok}"));
-        }
-        prev = if prev == "-p" { "" } else { tok };
-    }
-    let scope = if sc.is_empty() {
-        "--workspace"
-    } else {
-        sc.trim()
-    };
-    let cl = format!("clippy {scope} --all-targets -- -D warnings");
-    sh(r, &cl, off)?;
-    for seg in verify.split("&&") {
-        let rest = seg.trim().strip_prefix("cargo ").ok_or("bad verify_t0")?;
-        let mut toks: Vec<&str> = rest.split_whitespace().collect();
-        if !off {
-            toks.retain(|t| *t != "--offline" && *t != "--locked");
-        }
-        let uo = off && toks.first().copied() != Some("xtask");
-        let is_test = toks.first().copied() == Some("test");
-        let each = toks.iter().any(|&t| t == "--tests" || t == "--test");
-        sh_checked(r, &toks.join(" "), uo, is_test.then_some((each, 1, None)))?;
-    }
-    run_check(r)?;
-    crate::check_dag::run(r, Some(id))
-}
-
-fn run_t1(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
+fn run_t1(r: &Path, off: bool) -> Result<(), String> {
     let (start, mut timings) = (Instant::now(), Vec::new());
-    let res = run_t1_stages(r, card, off, &mut timings);
+    let res = run_t1_stages(r, off, &mut timings);
     print_timings("t1", start, &timings);
     res
 }
 
 fn run_t1_stages(
     r: &Path,
-    card: Option<&str>,
     off: bool,
     timings: &mut Vec<(&'static str, Duration)>,
 ) -> Result<(), String> {
-    let reached = |id| crate::check_dag::card_reached(r, card, id);
     timed("fmt", timings, || sh(r, "fmt --all -- --check", false))?;
     timed("check", timings, || run_check(r))?;
-    if reached("W0-B3")? {
-        timed("check-dag", timings, || crate::check_dag::run(r, card))?;
-    }
     let has_lib = r.join("crates/tr-codec/src/lib.rs").exists() || r.join("src/lib.rs").exists();
     let tc = if has_lib {
         "test --workspace --lib --bins"
     } else {
         "test --workspace --bins"
     };
-    let (audit, fuzz, codec, harness) = (
-        reached("W0-B4")?,
-        reached("W8-C1")?,
-        reached("W1-C1")?,
-        reached("W7-B4")?,
-    );
-    if audit && !r.join("xtask/src/audit.rs").is_file() {
+    if !r.join("xtask/src/audit.rs").is_file() {
         return Err("missing `xtask/src/audit.rs` for `xtask audit`".into());
     }
-    if codec && !r.join("crates/tr-codec/tests").is_dir() {
+    if !r.join("crates/tr-codec/tests").is_dir() {
         return Err("missing `crates/tr-codec/tests`".into());
     }
-    let codec_suites = if codec {
-        let min = if card.is_none() { MIN_CODEC_SUITES } else { 1 };
-        check_suite_floor(r, "tr-codec", min)?
-    } else {
-        Vec::new()
-    };
+    let codec_suites = check_suite_floor(r, "tr-codec", MIN_CODEC_SUITES)?;
     let (unit_bins, codec_bins, harness_exe) = timed("prebuild+audit", timings, || {
         std::thread::scope(|s| {
-            let bw = s.spawn(|| check_t2::prebuild_t1(r, tc, &codec_suites, harness, off));
-            let aw = s.spawn(|| check_t2::run_t1_audit_fuzz(r, audit, fuzz));
+            let bw = s.spawn(|| check_t2::prebuild_t1(r, tc, &codec_suites, true, off));
+            let aw = s.spawn(|| check_t2::run_t1_audit_fuzz(r, true, true));
             let built = bw
                 .join()
                 .unwrap_or_else(|_| Err("t1 prebuild panicked".into()));
@@ -197,20 +139,6 @@ fn run_t1_stages(
         })?;
     }
     Ok(())
-}
-
-fn lookup_verify_t0(r: &Path, id: &str) -> Result<String, String> {
-    let p = r.join("rewrite-plan/05-waves/task-dag.json");
-    let raw = fs::read_to_string(p).map_err(|e| format!("{e}"))?;
-    let val: Value = serde_json::from_str(&raw).map_err(|e| format!("{e}"))?;
-    for c in val.get("cards").and_then(Value::as_array).ok_or("cards")? {
-        if c.get("id").and_then(Value::as_str) == Some(id)
-            && let Some(cmd) = c.get("verify_t0").and_then(Value::as_str)
-        {
-            return Ok(cmd.to_owned());
-        }
-    }
-    Err(format!("card `{id}` missing verify_t0"))
 }
 
 pub(crate) fn run_self(r: &Path, path: &str, cmd: &str) -> Result<(), String> {

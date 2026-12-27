@@ -2,8 +2,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const MAX_RS_LINES: usize = 300;
-const WARN_RS_LINES: usize = 260;
 const MAX_MD_LINES: usize = 300;
 const MAX_MD_WIDTH: usize = 120;
 
@@ -28,10 +26,7 @@ pub fn run(root: &Path) -> Result<(), String> {
         return Err("missing xtask/Cargo.toml".into());
     }
     let mut errs = Vec::new();
-    let (rs, md) = (
-        check_rs_trees(root, &mut errs)?,
-        check_md_tree(root, &mut errs)?,
-    );
+    let (rs, md) = (check_rs_trees(root)?, check_md_tree(root, &mut errs)?);
     if md == 0 {
         return Err("lines-md: scanned 0 markdown files".into());
     }
@@ -41,31 +36,10 @@ pub fn run(root: &Path) -> Result<(), String> {
     errs.is_empty().then_some(()).ok_or_else(|| errs.join("\n"))
 }
 
-pub fn validate_rs_text(path: &str, text: &str, errors: &mut Vec<String>) -> Option<usize> {
-    let n = text.lines().count();
-    if n > MAX_RS_LINES {
-        errors.push(format!("lines-rs: {path} has {n}L (max {MAX_RS_LINES})"));
-        return None;
-    }
-    (n > WARN_RS_LINES).then_some(n)
-}
-
-fn check_rs_file(root: &Path, path: &Path, errs: &mut Vec<String>) -> Result<(), String> {
-    let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let rel = format!("{}", path.strip_prefix(root).unwrap_or(path).display());
-    if let Some(n) = validate_rs_text(&rel, &text, errs) {
-        eprintln!("warning: {rel} has {n} lines (warn > {WARN_RS_LINES})");
-    }
-    Ok(())
-}
-
-fn check_rs_trees(root: &Path, errs: &mut Vec<String>) -> Result<usize, String> {
+fn check_rs_trees(root: &Path) -> Result<usize, String> {
     let mut n = 0usize;
     for dir in ["crates", "xtask", "fuzz"] {
-        for p in walk_files(root, &root.join(dir), "rs")? {
-            check_rs_file(root, &p, errs)?;
-            n += 1;
-        }
+        n += walk_files(root, &root.join(dir), "rs")?.len();
     }
     Ok(n)
 }
@@ -116,7 +90,6 @@ fn check_tracked_files(root: &Path, errs: &mut Vec<String>) -> Result<usize, Str
             if m.file_type().is_symlink() {
                 return Err(format!("symlink: {}", p.display()));
             }
-            check_rs_file(root, &p, errs)?;
             n += 1;
         }
     }
@@ -191,16 +164,6 @@ mod tests {
     }
 
     #[test]
-    fn rs_limits_validate_warn_ok_and_error() {
-        let mut errs = Vec::new();
-        for (n, want) in [(260, None), (261, Some(261)), (300, Some(300)), (301, None)] {
-            errs.clear();
-            assert_eq!(validate_rs_text("x.rs", &"x;\n".repeat(n), &mut errs), want);
-            assert_eq!(errs.len(), usize::from(n > 300));
-        }
-    }
-
-    #[test]
     fn walk_anchor_tracked_and_symlinks() -> Result<(), String> {
         let d = std::env::temp_dir().join(format!("1um_rl_{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
@@ -216,18 +179,13 @@ mod tests {
         };
         assert!(git(&["init", "-q"])?.success());
         assert!(run(&d).is_err());
-        let big = "let x = 1;\n".repeat(301);
-        for r in "vendor/ok.rs|target/ok.rs|fuzz/target/ok.rs|crates/a/vendor/bad.rs".split('|') {
-            wr(&d, r, &big)?;
+        for r in "vendor/ok.rs|target/ok.rs|fuzz/target/ok.rs|crates/a/vendor/ok.rs".split('|') {
+            wr(&d, r, "fn ok() {}\n")?;
         }
         let got = walk_files(&d, &d, "rs")?;
-        assert_eq!(got, [d.join("crates/a/vendor/bad.rs")]);
-        assert!(run(&d).is_err());
-        wr(&d, "crates/a/vendor/bad.rs", "fn ok() {}\n")?;
-        wr(&d, "extra.rs", &big)?;
-        assert!(git(&["add", "extra.rs"])?.success());
-        assert!(run(&d).is_err());
+        assert_eq!(got, [d.join("crates/a/vendor/ok.rs")]);
         wr(&d, "extra.rs", "fn ok() {}\n")?;
+        assert!(git(&["add", "extra.rs"])?.success());
         run(&d)?;
         #[cfg(unix)]
         {

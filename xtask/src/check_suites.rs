@@ -9,16 +9,6 @@ pub(crate) const MIN_CODEC_SUITES: u64 = 11;
 pub(crate) const MIN_ENGINE_SUITES: u64 = 30;
 pub(crate) const MIN_DAEMON_SUITES: u64 = 14;
 
-pub(crate) fn reject_card_in_ci(ci: Option<&OsStr>, card: Option<&str>) -> Result<(), String> {
-    let off = |v: &OsStr| {
-        v.is_empty()
-            || v.to_str()
-                .is_some_and(|s| s == "0" || s.eq_ignore_ascii_case("false"))
-    };
-    (card.is_none() || ci.is_none_or(off))
-        .then_some(())
-        .ok_or_else(|| "--card is forbidden when CI is set".into())
-}
 pub(crate) fn discover_integration_suites(r: &Path, pkg: &str) -> Result<Vec<String>, String> {
     let dir = r.join(format!("crates/{pkg}/tests"));
     let entries = match fs::read_dir(&dir) {

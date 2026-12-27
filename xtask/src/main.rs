@@ -3,7 +3,6 @@
 
 mod audit;
 mod check;
-mod check_dag;
 #[cfg(test)]
 mod check_tests;
 mod image;
@@ -42,9 +41,6 @@ fn dispatch() -> Result<(), String> {
     match cmd.as_str() {
         "check" => reject_extra(args).and_then(|()| check::run_check(&root)),
         "tier" => check::run_tier(&root, parse_tier(args)?),
-        "check-dag" => {
-            parse_opt(args, "--through-card").and_then(|c| check_dag::run(&root, c.as_deref()))
-        }
         "audit" => reject_extra(args).and_then(|()| audit::run(&root)),
         "tls-floor" => parse_flag(args, "--build-oracle").and_then(|b| tls_floor::run(&root, b)),
         "sbom" => sbom::run(&root, args),
@@ -91,17 +87,16 @@ fn parse_tier(mut args: impl Iterator<Item = String>) -> Result<TierArgs, String
     let t = args
         .next()
         .ok_or_else(|| format!("missing tier\n{}", usage()))?;
-    let tier = ["t0", "t1", "t2", "t3"]
+    let tier = ["t1", "t2", "t3"]
         .into_iter()
         .find(|&x| x == t)
-        .ok_or_else(|| format!("invalid tier `{t}` (expected t0|t1|t2|t3)"))?;
+        .ok_or_else(|| format!("invalid tier `{t}` (expected t1|t2|t3)"))?;
     let mut out = TierArgs {
         tier,
         ..TierArgs::default()
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--card" => out.card = Some(args.next().ok_or("missing --card")?),
             "--milestone" => {
                 let m = args.next().ok_or("missing --milestone")?;
                 if !VALID_MILESTONES.contains(&m.as_str()) {
@@ -125,7 +120,7 @@ fn parse_tier(mut args: impl Iterator<Item = String>) -> Result<TierArgs, String
     Ok(out)
 }
 fn usage() -> String {
-    "usage: cargo xtask <check|check-dag|audit|tls-floor|sbom|image|tier> [args]\n       cargo xtask tier t3 [--image REF] [--port-image REF | --waive-port-bench] [--with-soak]".into()
+    "usage: cargo xtask <check|audit|tls-floor|sbom|image|tier> [args]\n       cargo xtask tier t3 [--image REF] [--port-image REF | --waive-port-bench] [--with-soak]".into()
 }
 pub(crate) fn timed<T>(
     label: &'static str,

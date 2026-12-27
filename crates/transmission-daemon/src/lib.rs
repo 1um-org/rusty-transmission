@@ -27,6 +27,7 @@ mod entrypoint_tests_volumes;
 #[cfg(test)]
 mod panic_report_tests;
 #[cfg(test)]
+#[path = "../../tr-engine/src/seams/temp_root.rs"]
 mod temp_root;
 #[cfg(test)]
 mod watchdir_tests;

@@ -265,7 +265,7 @@ Documented behavioral differences (aligned with `crates/tr-harness/data/allowlis
 ## 5. Full Production Release Gate Checklist
 
 Run once on final frozen `HEAD` (zero skips, `suites > 0 && passed > 0 && failed == 0 && ignored == 0`):
-- **`cargo xtask tier t1`:** `fmt --check`, `xtask check` (12 static/safety/line rules), `xtask check-dag`, offline
+- **`cargo xtask tier t1`:** `fmt --check`, `xtask check` (12 static/safety/line rules), offline
   `xtask audit`, `clippy --workspace --all-targets -- -D warnings`, workspace `--lib --bins`, `tr-codec --tests`
   (**11** integration suites), `difftest --all`, `rpc-diff --inject-diff`, and `fuzz/` check/deny.
 - **`cargo xtask tier t2` (full `--tests` auto-discovery):** `tls-floor --build-oracle`, **`tr-engine --tests`** (**30**

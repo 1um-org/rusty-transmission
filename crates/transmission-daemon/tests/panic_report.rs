@@ -4,6 +4,9 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+#[path = "../../tr-engine/src/seams/temp_root.rs"]
+mod temp_root;
+
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const CHILD_ENV: &str = "TR_PANIC_REPORT_CHILD_LOGFILE";
@@ -22,7 +25,7 @@ fn child_installs_hook_and_panics() {
 
 #[test]
 fn panic_report_reaches_stderr_and_logfile() -> TestResult {
-    let dir = std::env::temp_dir().join(format!("tr-panic-report-{}", std::process::id()));
+    let dir = temp_root::unique_temp_root("tr-panic-report");
     std::fs::create_dir_all(&dir)?;
     let logfile = dir.join("daemon.log");
     let out = Command::new(std::env::current_exe()?)

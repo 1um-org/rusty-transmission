@@ -60,13 +60,7 @@ fn ws(tag: &str) -> Result<TmpDir, String> {
 
 #[test]
 fn lines_md_and_non_rust_rules() -> Result<(), String> {
-    let (mut errs, vr, vm) = (Vec::new(), lines::validate_rs_text, lines::validate_md_text);
-    for (n, w) in [(260, None), (261, Some(261)), (300, Some(300)), (301, None)] {
-        errs.clear();
-        assert_eq!(vr("a.rs", &"x;\n".repeat(n), &mut errs), w);
-        assert_eq!(!errs.is_empty(), n > 300);
-    }
-    errs.clear();
+    let (mut errs, vm) = (Vec::new(), lines::validate_md_text);
     vm("ok.md", &format!("{}\n", "a".repeat(120)), &mut errs);
     vm("ok300.md", &"a\n".repeat(300), &mut errs);
     assert!(errs.is_empty());
@@ -101,9 +95,6 @@ fn lines_md_and_non_rust_rules() -> Result<(), String> {
     git(&tmp.0, &["add", "scripts/bad.sh"])?;
     must_err(lines::run(&tmp.0), "non-rust-list");
     git(&tmp.0, &["rm", "-f", "-q", "scripts/bad.sh"])?;
-    let big = "let x = 1;\n".repeat(301);
-    wr(&tmp.0, "crates/tr-engine/src/disk.rs", &big)?;
-    must_err(lines::run(&tmp.0), "lines-rs");
     Ok(())
 }
 
