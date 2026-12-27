@@ -206,7 +206,7 @@ fn responses_over_the_kind_cap_are_rejected_and_close_the_connection() -> TestRe
             let (stream, _) = listener.accept().await?;
             let mut stream = BufReader::new(stream);
             read_request(&mut stream).await?;
-            let head = "HTTP/1.1 206 Partial Content\r\nContent-Length: 300000\r\n\r\n";
+            let head = "HTTP/1.1 206 Partial Content\r\nContent-Length: 1048577\r\n\r\n";
             stream.get_mut().write_all(head.as_bytes()).await
         };
         let policy = SsrfPolicy::new(

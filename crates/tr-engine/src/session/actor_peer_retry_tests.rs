@@ -181,6 +181,8 @@ async fn queued_retry_plain_is_dropped_under_encryption_required() -> Res {
     let (mut actor, tmp) = make_actor(&clock, "retry-enc")?;
     let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
     let (_tid, pid, _srv) = attach_fext_seed_peer(&mut actor, dl).await?;
+    // Free the fixture peer's loopback IP so the dial is not a duplicate.
+    actor.disconnect(pid);
     let ln = TcpListener::bind("127.0.0.1:0").await?;
     let (target, hash) = (ln.local_addr()?, InfoHash::from_bytes([0x55; 20]));
     let peer = PeerAddr::new(target)?;
@@ -205,7 +207,6 @@ async fn queued_retry_plain_is_dropped_under_encryption_required() -> Res {
     actor.drain_handshake_retries();
     assert!(!actor.network.handshakes.has_outbound(&(hash, target)));
     assert!(!actor.dial_tcp_with_plain(peer, hash, Some(true))?);
-    actor.disconnect(pid);
     tokio::join!(
         actor.work.tasks.shutdown(),
         actor.network.sockets.shutdown(),

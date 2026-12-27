@@ -154,7 +154,7 @@ async fn coalesced_fetch_splits_at_one_mib_cap_and_gaps_and_classifies_errors() 
     // plus 1 non-contiguous block after a gap.
     let total_blocks = 67u32;
     let piece_size = total_blocks * 16_384;
-    let geometry = BlockInfo::new(u64::from(piece_size), 16_384)?;
+    let geometry = BlockInfo::new(u64::from(piece_size), piece_size)?;
     let spans = vec![WebseedFileSpan {
         begin: 0,
         end: u64::from(piece_size),

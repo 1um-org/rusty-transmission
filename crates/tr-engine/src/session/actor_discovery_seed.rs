@@ -180,6 +180,9 @@ mod review_fix_tests {
             }
             s.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await?;
             s.read_exact(&mut head).await?;
+            // Drain before dropping: unread bytes would reset the socket, not EOF it.
+            s.shutdown().await?;
+            while matches!(s.read(&mut [0u8; 256]).await, Ok(n) if n > 0) {}
             Ok::<[u8; 20], io::Error>(head)
         };
         let (hdr, ev) = tokio::join!(accept, a.work.completed.recv());
@@ -200,7 +203,7 @@ mod review_fix_tests {
         let url = format!("http://127.0.0.1:{}", ln.local_addr()?.port());
         actor.network.dial.proxy = Some(ProxyConfig::parse(&url)?);
         let (hash, transport) = (InfoHash::from_bytes([0x55; 20]), TransportKind::Tcp);
-        let peer = PeerAddr::new(SocketAddr::from(([127, 0, 0, 1], 51413)))?;
+        let peer = PeerAddr::new(SocketAddr::from(([127, 0, 0, 2], 51413)))?;
         let (target, plain) = (
             (hash, peer.socket_addr()),
             RetryPlan::RetryPlain { transport },

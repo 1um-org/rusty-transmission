@@ -80,7 +80,7 @@ fn fetch_kind_enforces_the_kind_cap() -> TestResult {
             let (stream, _) = listener.accept().await?;
             let mut stream = BufReader::new(stream);
             read_request(&mut stream).await?;
-            let head = "HTTP/1.1 206 Partial Content\r\nContent-Length: 300000\r\n\r\n";
+            let head = "HTTP/1.1 206 Partial Content\r\nContent-Length: 1048577\r\n\r\n";
             stream.get_mut().write_all(head.as_bytes()).await
         };
         let policy = policy()?;
@@ -207,7 +207,7 @@ fn fetch_kind_keepalive_reuses_socket_follows_redirects_and_enforces_cap() -> Te
             let mut big = BufReader::new(big);
             read_request(&mut big).await?;
             big.get_mut()
-                .write_all(b"HTTP/1.1 206 Partial Content\r\nContent-Length: 300000\r\n\r\n")
+                .write_all(b"HTTP/1.1 206 Partial Content\r\nContent-Length: 1048577\r\n\r\n")
                 .await?;
             let _ = done_rx.await;
             Ok::<_, io::Error>(requests)

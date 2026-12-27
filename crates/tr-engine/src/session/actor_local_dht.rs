@@ -75,7 +75,7 @@ mod tests {
 
     use crate::error::EngineError;
     use crate::net::{proxy::ProxyConfig, udp_mux::UdpTx};
-    use crate::peer::{PeerAddr, TransportKind, handshake::mse::RetryPlan};
+    use crate::peer::PeerAddr;
     use crate::seams::{ManualClock, PrivacyProfile};
     use crate::session::actor::actor_metadata::{
         MetadataDiskDone, MetadataInstallDone, MetadataKey, MetadataResult,
@@ -126,8 +126,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread", start_paused = true)]
-    async fn proxy_handshake_timeout_preserves_retry_plan_but_tunnel_timeout_does_not() -> TestResult
-    {
+    async fn proxy_handshake_and_tunnel_timeouts_plan_no_plaintext_retry() -> TestResult {
         let (mut a, tmp) = make_actor(&ManualClock::new(200_000), "proxy-to")?;
         let (_tid, pid, _srv) = attach_fext_seed_peer(
             &mut a,
@@ -141,16 +140,13 @@ mod tests {
         ))?);
         let (hash, peer) = (
             InfoHash::from_bytes([0x55; 20]),
-            PeerAddr::new(SocketAddr::from(([127, 0, 0, 1], 51413)))?,
+            PeerAddr::new(SocketAddr::from(([127, 0, 0, 2], 51413)))?,
         );
-        let plain = RetryPlan::RetryPlain {
-            transport: TransportKind::Tcp,
-        };
         let is_to = |d: &DialDone| matches!(&d.result, Err(EngineError::Io(e)) if e.kind() == io::ErrorKind::TimedOut);
-        for (enc, ok, delay, min_s, want) in [
-            ("preferred", true, Duration::from_secs(25), 55, Some(plain)),
-            ("required", true, Duration::ZERO, 30, None),
-            ("preferred", false, Duration::ZERO, 30, None),
+        for (enc, ok, delay, min_s) in [
+            ("preferred", true, Duration::from_secs(25), 55),
+            ("required", true, Duration::ZERO, 30),
+            ("preferred", false, Duration::ZERO, 30),
         ] {
             a.inbox
                 .config
@@ -175,9 +171,7 @@ mod tests {
                 return Err("expected Dial".into());
             };
             assert!(
-                t0.elapsed() >= Duration::from_secs(min_s)
-                    && is_to(&done)
-                    && done.retry.map(|r| r.plan) == want
+                t0.elapsed() >= Duration::from_secs(min_s) && is_to(&done) && done.retry.is_none()
             );
             a.network.dial.in_flight_proxy.remove(&done.target);
         }

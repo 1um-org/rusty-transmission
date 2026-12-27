@@ -5,6 +5,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
 use bytes::Bytes;
+use tokio::io::AsyncWriteExt as _;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::Instant;
 use tr_codec::{InfoHash, json::Value};
@@ -83,8 +84,12 @@ async fn transport_gauges_and_utp_inflight_survive_rebind() -> Res {
 #[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn tcp_and_utp_dial_outcomes_never_conflate_mse_or_double_count() -> Res {
     let clock = ManualClock::new(200_000);
-    let (mut actor, _tmp) = make_actor(&clock, "tel-dials")?;
-    let hash = InfoHash::from_bytes([0x11; 20]);
+    let (mut actor, tmp) = make_actor(&clock, "tel-dials")?;
+    // The hash must be a known torrent, or outbound handshakes fail before any I/O.
+    let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+    let (_tid, pid, _srv) = attach_fext_seed_peer(&mut actor, dl).await?;
+    actor.disconnect(pid);
+    let hash = InfoHash::from_bytes([0x55; 20]);
     let peer = PeerAddr::new(SocketAddr::from(([127, 0, 0, 1], 51413)))?;
     let attempt = HandshakeAttempt {
         peer,
@@ -124,8 +129,8 @@ async fn tcp_and_utp_dial_outcomes_never_conflate_mse_or_double_count() -> Res {
     let ln = TcpListener::bind("127.0.0.1:0").await?;
     let addr = ln.local_addr()?;
     let live = PeerAddr::new(addr)?;
-    let (cli, (srv, _)) = tokio::try_join!(TcpStream::connect(addr), ln.accept())?;
-    drop(srv);
+    let (cli, (mut srv, _)) = tokio::try_join!(TcpStream::connect(addr), ln.accept())?;
+    srv.shutdown().await?;
     let tp = PeerTransport::tcp(cli, live, FamilyPolicy::V4Only)?;
     let live_att = HandshakeAttempt {
         peer: live,
@@ -141,8 +146,8 @@ async fn tcp_and_utp_dial_outcomes_never_conflate_mse_or_double_count() -> Res {
     let res = actor.network.handshakes.join_next().await.ok_or("join")?;
     actor.on_handshake(res)?;
     assert_eq!(tcp_stats(&mut actor), (1, 1, 1, 0, 1));
-    let (cli, (srv, _)) = tokio::try_join!(TcpStream::connect(addr), ln.accept())?;
-    drop(srv);
+    let (cli, (mut srv, _)) = tokio::try_join!(TcpStream::connect(addr), ln.accept())?;
+    srv.shutdown().await?;
     let in_tp = PeerTransport::tcp(cli, live, FamilyPolicy::V4Only)?;
     let in_att = HandshakeAttempt {
         direction: PeerDirection::Inbound,
