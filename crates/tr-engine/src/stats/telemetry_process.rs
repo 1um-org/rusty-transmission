@@ -23,6 +23,11 @@ pub struct ProcessTelemetry {
     pub io_bytes_available: bool,
     /// Why the previous run exited: 0=unknown or ordinary, 1=netns_rejoin.
     pub prev_exit_reason: u64,
+    /// See the `ProcSample` fields of the same names.
+    pub io_read_errno: u64,
+    pub clk_tck: u64,
+    pub task_ctxt_switches_voluntary: u64,
+    pub task_ctxt_switches_nonvoluntary: u64,
     pub io_read_bytes: u64,
     pub io_write_bytes: u64,
     pub logical_disk_read_bytes: u64,
@@ -61,6 +66,10 @@ impl Default for ProcessTelemetry {
             ctxt_switches_nonvoluntary: 0,
             io_bytes_available: false,
             prev_exit_reason: 0,
+            io_read_errno: 0,
+            clk_tck: 0,
+            task_ctxt_switches_voluntary: 0,
+            task_ctxt_switches_nonvoluntary: 0,
             io_read_bytes: 0,
             io_write_bytes: 0,
             logical_disk_read_bytes: 0,
@@ -101,6 +110,10 @@ impl ProcessTelemetry {
         self.io_bytes_available = sample.io_bytes_available;
         self.io_read_bytes = sample.io_read_bytes;
         self.io_write_bytes = sample.io_write_bytes;
+        self.io_read_errno = sample.io_read_errno;
+        self.clk_tck = sample.clk_tck;
+        self.task_ctxt_switches_voluntary = sample.task_ctxt_switches_voluntary;
+        self.task_ctxt_switches_nonvoluntary = sample.task_ctxt_switches_nonvoluntary;
         let hour = now_unix_s / HOUR_S;
         let ring_u64 = RING_HOURS as u64;
         if hour > self.rss_hour {

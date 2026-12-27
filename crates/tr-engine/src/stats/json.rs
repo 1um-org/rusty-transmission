@@ -151,7 +151,8 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
         u32: rss_ring_hour;
         num: rss_kib_start, rss_kib_now, rss_kib_peak, rss_anon_kib_now, rss_anon_kib_peak,
             rss_file_kib_now, vm_hwm_kib, vm_swap_kib_now, ctxt_switches_voluntary,
-            ctxt_switches_nonvoluntary, prev_exit_reason, io_read_bytes, io_write_bytes, logical_disk_read_bytes,
+            ctxt_switches_nonvoluntary, prev_exit_reason, io_read_errno, clk_tck,
+            task_ctxt_switches_voluntary, task_ctxt_switches_nonvoluntary, io_read_bytes, io_write_bytes, logical_disk_read_bytes,
             logical_disk_write_bytes, fds_now, fds_peak, fds_limit_soft, threads_now,
             threads_peak, cpu_user_ticks, cpu_sys_ticks, open_files_now, open_files_peak,
             open_files_hits, open_files_misses, open_files_evict_idle, open_files_evict_cap;

@@ -19,6 +19,13 @@ pub struct ProcSample {
     pub threads_now: u64,
     pub cpu_user_ticks: u64,
     pub cpu_sys_ticks: u64,
+    /// OS error of the last `/proc/self/io` read; 0 when it was readable.
+    pub io_read_errno: u64,
+    /// Ticks per second of the `cpu_*_ticks` counters; 0 when unknown.
+    pub clk_tck: u64,
+    /// Context switches summed over the live threads; `ctxt_switches_*` cover only the first.
+    pub task_ctxt_switches_voluntary: u64,
+    pub task_ctxt_switches_nonvoluntary: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -112,24 +119,55 @@ fn parse_limits(text: &str) -> u64 {
         .unwrap_or(0)
 }
 
+/// `AT_CLKTCK` from the auxiliary vector: native-endian `(key, value)` word pairs.
+fn parse_auxv_clk_tck(auxv: &[u8]) -> u64 {
+    const AT_CLKTCK: usize = 17;
+    let (words, _) = auxv.as_chunks::<{ size_of::<usize>() }>();
+    let mut pairs = words.chunks_exact(2);
+    pairs
+        .find_map(|pair| match pair {
+            [key, value] if usize::from_ne_bytes(*key) == AT_CLKTCK => {
+                Some(usize::from_ne_bytes(*value) as u64)
+            }
+            _ => None,
+        })
+        .unwrap_or(0)
+}
+
+/// Sums `(voluntary, nonvoluntary)` switches over `<tasks>/<tid>/status`.
+fn task_switches(tasks: &std::path::Path) -> (u64, u64) {
+    let Ok(entries) = std::fs::read_dir(tasks) else {
+        return (0, 0);
+    };
+    entries.flatten().fold((0, 0), |(voluntary, forced), task| {
+        let text = read_capped(task.path().join("status"), PROC_READ_CAP);
+        let s = parse_status(&text.unwrap_or_default());
+        (
+            voluntary.saturating_add(s.ctxt_switches_voluntary),
+            forced.saturating_add(s.ctxt_switches_nonvoluntary),
+        )
+    })
+}
+
 /// Upper bound on bytes read from any single `/proc/self` file.
 const PROC_READ_CAP: u64 = 64 * 1024;
 
-/// Reads at most `cap` bytes of `name` as lossy UTF-8; missing or unreadable files yield "".
-fn read_capped(name: &str, cap: u64) -> String {
+/// Reads at most `cap` bytes of `name` as lossy UTF-8.
+fn read_capped(name: impl AsRef<std::path::Path>, cap: u64) -> std::io::Result<String> {
     let mut buf = Vec::new();
-    let read = std::fs::File::open(name).and_then(|f| f.take(cap).read_to_end(&mut buf));
-    read.map_or_else(
-        |_| String::new(),
-        |_| String::from_utf8_lossy(&buf).into_owned(),
-    )
+    std::fs::File::open(name)?.take(cap).read_to_end(&mut buf)?;
+    Ok(String::from_utf8_lossy(&buf).into_owned())
 }
 
 /// Reads `/proc/self`; on platforms without procfs every read is empty and yields zeros.
 pub fn sample_proc_self() -> ProcSample {
-    let read = |name: &str| read_capped(name, PROC_READ_CAP);
+    // Missing or unreadable files read as empty.
+    let read = |name: &str| read_capped(name, PROC_READ_CAP).unwrap_or_default();
     let st = parse_status(&read("/proc/self/status"));
-    let (io_read_bytes, io_write_bytes, io_bytes_available) = parse_io(&read("/proc/self/io"));
+    let io = read_capped("/proc/self/io", PROC_READ_CAP);
+    let io_read_errno = io.as_ref().err().and_then(std::io::Error::raw_os_error);
+    let (io_read_bytes, io_write_bytes, io_bytes_available) = parse_io(&io.unwrap_or_default());
+    let (task_voluntary, task_nonvoluntary) = task_switches("/proc/self/task".as_ref());
     let (cpu_user_ticks, cpu_sys_ticks) = parse_stat(&read("/proc/self/stat"));
     let fds_now = std::fs::read_dir("/proc/self/fd")
         // The directory handle opened by `read_dir` is itself listed; exclude it.
@@ -151,86 +189,13 @@ pub fn sample_proc_self() -> ProcSample {
         threads_now: st.threads_now,
         cpu_user_ticks,
         cpu_sys_ticks,
+        io_read_errno: io_read_errno.map_or(0, |e| u64::from(e.unsigned_abs())),
+        clk_tck: std::fs::read("/proc/self/auxv").map_or(0, |a| parse_auxv_clk_tck(&a)),
+        task_ctxt_switches_voluntary: task_voluntary,
+        task_ctxt_switches_nonvoluntary: task_nonvoluntary,
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn status_parses_all_memory_thread_and_ctxt_fields() {
-        let text = "Name:\ttransmission-daemon\nVmHWM:\t  4567 kB\nVmRSS:\t  1234 kB\n\
-            RssAnon:\t  900 kB\nRssFile:\t  334 kB\nVmSwap:\t    12 kB\nThreads:\t7\n\
-            voluntary_ctxt_switches:\t888\nnonvoluntary_ctxt_switches:\t99\n";
-        assert_eq!(
-            parse_status(text),
-            StatusSample {
-                rss_kib: 1234,
-                rss_anon_kib: 900,
-                rss_file_kib: 334,
-                vm_hwm_kib: 4567,
-                vm_swap_kib: 12,
-                threads_now: 7,
-                ctxt_switches_voluntary: 888,
-                ctxt_switches_nonvoluntary: 99,
-            }
-        );
-        assert_eq!(parse_status(""), StatusSample::default());
-        assert_eq!(parse_status("VmRSS:\tgarbage\n"), StatusSample::default());
-    }
-
-    #[test]
-    fn io_parses_read_and_write_bytes_and_tracks_availability() {
-        let text = "rchar: 99999\nwchar: 88888\nsyscr: 12\nsyscw: 34\n\
-            read_bytes: 4096\nwrite_bytes: 16384\ncancelled_write_bytes: 512\n";
-        assert_eq!(parse_io(text), (4096, 16_384, true));
-        assert_eq!(parse_io("read_bytes: 0\nwrite_bytes: 0\n"), (0, 0, true));
-        assert_eq!(parse_io(""), (0, 0, false));
-        assert_eq!(parse_io("read_bytes: 4096\n"), (0, 0, false));
-        assert_eq!(parse_io("write_bytes: 16384\n"), (0, 0, false));
-        assert_eq!(parse_io("read_bytes: bad\nwrite_bytes: 1\n"), (0, 0, false));
-        assert_eq!(parse_io("read_bytes: 1\nwrite_bytes:\n"), (0, 0, false));
-    }
-
-    #[test]
-    fn stat_handles_odd_comm() {
-        let tail = "S 1 2 3 4 5 6 7 8 9 10 111 222 0 0";
-        for comm in ["bash", "a b", "we)ird (x) y"] {
-            assert_eq!(parse_stat(&format!("42 ({comm}) {tail}")), (111, 222));
-        }
-        assert_eq!(parse_stat("garbage"), (0, 0));
-    }
-
-    #[test]
-    fn limits_numeric_and_unlimited() {
-        let a = "Max open files            1024                 4096                 files\n";
-        let b = "Max open files            unlimited            unlimited            files\n";
-        assert_eq!(
-            (parse_limits(a), parse_limits(b), parse_limits("")),
-            (1024, u64::MAX, 0)
-        );
-    }
-
-    #[test]
-    fn read_capped_bounds_and_tolerates_missing() -> Result<(), std::io::Error> {
-        let path = std::env::temp_dir().join(format!("tr-proc-cap-{}", std::process::id()));
-        std::fs::write(&path, vec![b'a'; 200_000])?;
-        let name = path.to_string_lossy().into_owned();
-        assert_eq!(read_capped(&name, PROC_READ_CAP).len(), 64 * 1024);
-        assert_eq!(read_capped(&name, 10).len(), 10);
-        std::fs::remove_file(&path)?;
-        assert_eq!(read_capped(&name, PROC_READ_CAP), "");
-        Ok(())
-    }
-
-    #[test]
-    fn sample_is_sane() {
-        let s = sample_proc_self();
-        if cfg!(target_os = "linux") {
-            assert!(s.rss_kib > 0 && s.threads_now > 0 && s.fds_now > 0);
-        } else {
-            assert!(s == ProcSample::default());
-        }
-    }
-}
+#[path = "proc_tests.rs"]
+mod tests;
