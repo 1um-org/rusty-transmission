@@ -3,7 +3,7 @@
 use tr_codec::InfoHash;
 
 use super::{
-    Announcer, DueAnnounce, DueScrape, MAX_ANNOUNCES_PER_TICK, MAX_MULTISCRAPE,
+    AnnounceEvent, Announcer, DueAnnounce, DueScrape, MAX_ANNOUNCES_PER_TICK, MAX_MULTISCRAPE,
     MAX_SCRAPES_PER_TICK, TierKey, Upkeep,
 };
 
@@ -150,6 +150,7 @@ impl Announcer {
                     event,
                     url: tracker.announce.clone(),
                     tracker_token: tracker.token.clone(),
+                    retired: tier.retiring.filter(|_| event == AnnounceEvent::Stopped),
                     sequence: self.sequence,
                 };
                 log::debug!("Announcing to {}", request.log_name());

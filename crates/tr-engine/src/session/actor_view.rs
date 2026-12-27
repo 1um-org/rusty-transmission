@@ -153,9 +153,25 @@ impl SessionActor {
     }
 
     pub(super) fn announce_request<'a>(
-        &self,
+        &mut self,
         announce: &'a DueAnnounce,
     ) -> Result<AnnounceRequest<'a>, EngineError> {
+        let private = self
+            .inbox
+            .state
+            .torrents
+            .id_by_hash(&announce.tier.info_hash)
+            .and_then(|id| self.inbox.state.torrents.torrents.get(&id))
+            .and_then(|entry| entry.torrent.metainfo.as_ref())
+            .is_some_and(|m| m.is_private);
+        let (peer_id, key) = announce.retired.unwrap_or_else(|| {
+            let (id, key) = if private {
+                self.identity.of(announce.tier.info_hash)
+            } else {
+                (self.network.peer_id, self.network.tracker_key)
+            };
+            (id.0, key)
+        });
         let state = &self.inbox.state;
         let hash = announce.tier.info_hash;
         let entry = state
@@ -192,13 +208,13 @@ impl SessionActor {
         let raw = &self.inbox.config.raw_settings;
         Ok(AnnounceRequest {
             info_hash: hash,
-            peer_id: self.network.peer_id.0,
+            peer_id,
             port: port.get(),
             uploaded: announce.bytes.uploaded,
             downloaded: announce.bytes.downloaded,
             left: missing,
             corrupt: announce.bytes.corrupt,
-            key: self.network.tracker_key,
+            key,
             num_want: if stopping { 0 } else { 80 },
             event: announce.event,
             partial_seed: done && !full,

@@ -102,6 +102,7 @@ pub(super) struct Tier {
     pub(super) announce_at: i64,
     pub(super) scrape_at: Option<i64>,
     pub(super) announcing: Option<(u64, AnnounceEvent)>,
+    pub(super) retiring: Option<([u8; 20], u32)>,
     pub(super) scraping: Option<u64>,
     announce_interval: Option<u64>,
     manual_interval: Option<u64>,

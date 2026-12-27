@@ -167,6 +167,16 @@ pub(in crate::session::actor) mod memleak_tests {
         tag: &str,
     ) -> Result<(SessionActor, Tmp), Box<dyn std::error::Error>> {
         let root = crate::seams::temp_root::unique_temp_root(&format!("tr-ml-{tag}"));
+        let actor = boot_at(&root, clock, 7)?;
+        Ok((actor, Tmp(root)))
+    }
+
+    /// Boots an actor on `root`, so a test can restart on the same config folder.
+    pub(in crate::session::actor) fn boot_at(
+        root: &std::path::Path,
+        clock: &ManualClock,
+        seed: u64,
+    ) -> Result<SessionActor, Box<dyn std::error::Error>> {
         let (cfg_dir, dl_dir) = (root.join("config"), root.join("downloads"));
         std::fs::create_dir_all(&cfg_dir)?;
         std::fs::create_dir_all(&dl_dir)?;
@@ -186,7 +196,7 @@ pub(in crate::session::actor) mod memleak_tests {
         };
         let seams = EngineSeams {
             clock: ClockMode::Manual(clock.clone()),
-            rng: RngMode::Seeded(7),
+            rng: RngMode::Seeded(seed),
             env,
             ..EngineSeams::default()
         };
@@ -202,7 +212,7 @@ pub(in crate::session::actor) mod memleak_tests {
             close: oneshot::channel().1,
         };
         let actor = SessionActor::new(inbox, LogRing::default(), acquire_config_lock(&cfg_dir)?)?;
-        Ok((actor, Tmp(root)))
+        Ok(actor)
     }
 
     pub(in crate::session::actor) type SeedPeer = (

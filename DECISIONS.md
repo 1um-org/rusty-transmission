@@ -170,3 +170,15 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
 - `schema_version` 2: `utp_inflight_bytes_*` renamed `utp_buffered_bytes_*`, `disk_jobs_by_kind` grew to 8 (old indices kept), new keys added. Any further shape change bumps it.
 - A `netns_rejoin` exit leaves `last-exit-reason` in the config folder; the next boot reports it once and removes it.
 
+
+## Stable identity for private torrents (2026-12-27)
+
+- Private torrents derive `peer_id` and the tracker `key` from `<config>/peer-identity` (32 random bytes, 0600) and
+  the info hash, so a restart updates the tracker's peer row instead of adding one. Public torrents and magnets
+  without metadata keep the per-run random pair. Upstream 4.1.4 draws a new id every run.
+- An unusable secret file (symlink, directory, hard link, I/O error) is left alone and the run uses an in-memory one.
+  Deleting the file changes the identity.
+- A magnet that turns out private sends one best-effort `stopped` under the old pair, then `started` under the new one.
+- Limit: UNIT3D-style trackers refuse a repeated `started` for a while. It is retried with the normal backoff, which
+  can take tens of minutes to get through after a crash, and the old row keeps the old address until then.
+- `unraid` and compose stop with a 60 s timeout. The daemon's own grace is 8 s; the rest is headroom.

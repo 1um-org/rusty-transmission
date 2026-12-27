@@ -211,6 +211,11 @@ impl SessionActor {
         let ann = &mut self.network.discovery.announcer;
         ann.register(key.hash, &trackers, now);
         if running && !ann.is_running(key.hash) {
+            if is_private {
+                // The magnet announced under the per-run identity; drop that row first.
+                let magnet = (self.network.peer_id.0, self.network.tracker_key);
+                ann.retire_identity(key.hash, magnet, now);
+            }
             ann.queue_event(key.hash, AnnounceEvent::Started, now);
         }
         self.prepare_layout(key.torrent);

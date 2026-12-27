@@ -26,8 +26,11 @@ mod disk_confine_tests;
 #[cfg(test)]
 mod disk_relocate_rollback_tests;
 
+mod secret;
+
 pub use crate::spawner::DiskJobKind;
 pub use confined_fs::{ConfinedDir, FileIdentity, FileOpenOptions};
+pub(crate) use secret::read_or_create_secret;
 
 /// Durable relocation state shared by the storage and torrent state machines.
 #[derive(Debug, Clone, PartialEq, Eq)]

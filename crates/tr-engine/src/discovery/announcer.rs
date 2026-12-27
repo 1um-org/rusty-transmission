@@ -75,6 +75,8 @@ pub struct DueAnnounce {
     pub url: String,
     pub tracker_token: Option<String>,
     pub(crate) bytes: accounting::Transfer,
+    /// `(peer_id, key)` to send instead of the torrent's current ones.
+    pub(crate) retired: Option<([u8; 20], u32)>,
     sequence: u64,
 }
 
@@ -184,6 +186,19 @@ impl Announcer {
         }
     }
 
+    /// Queues a best-effort `stopped` under `identity`, the one the torrent is giving up.
+    /// Queue the `started` for the new identity afterwards.
+    pub fn retire_identity(&mut self, hash: InfoHash, identity: ([u8; 20], u32), now: i64) {
+        let now = self.mono(now);
+        for key in self.keys_of(hash) {
+            if let Some(tier) = self.tiers.get_mut(&key) {
+                tier.retiring = Some(identity);
+                tier.enqueue(AnnounceEvent::Stopped, now);
+            }
+            self.reindex(key);
+        }
+    }
+
     pub fn manual_announce(&mut self, hash: InfoHash, now: i64) -> bool {
         let now = self.mono(now);
         let mut queued = false;
@@ -260,6 +275,8 @@ impl Announcer {
             return false;
         }
         tier.announcing = None;
+        // The old row's `stopped` is tried once, so it cannot hold back the new `started`.
+        let retired = tier.retiring.take().is_some() && request.event == AnnounceEvent::Stopped;
         let (msg, ok) = match &result {
             Ok(_) => ("Success", true),
             Err(f) => (f.message, false),
@@ -274,7 +291,8 @@ impl Announcer {
             Err(failure) => {
                 tier.last_error = Some(failure.message.to_owned());
                 let retry = tier.fail(rng).max(failure.retry_after);
-                if !failure.unregistered()
+                if !retired
+                    && !failure.unregistered()
                     && (tier.running
                         || matches!(
                             request.event,
