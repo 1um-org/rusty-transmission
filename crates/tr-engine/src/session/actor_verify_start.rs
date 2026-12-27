@@ -187,7 +187,6 @@ impl SessionActor {
             }
         }
         self.sync_swarm_state(id);
-        self.touch_view();
     }
 }
 

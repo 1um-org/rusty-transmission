@@ -81,7 +81,6 @@ pub(super) struct SessionActor {
     identity: actor_view::actor_identity::PeerIdentity,
     work: Work,
     reload_pin: ReloadPin,
-    revision: u64,
     removed: RemovedLog,
     peer_work: actor_wire::PeerWork,
     session_id: String,
@@ -116,7 +115,6 @@ impl SessionActor {
             network,
             work,
             reload_pin,
-            revision: 0,
             removed: RemovedLog::default(),
             peer_work: actor_wire::PeerWork::default(),
             session_id,
@@ -284,7 +282,6 @@ impl SessionActor {
             );
             self.schedule_proc_sample(true);
             self.announce_dht();
-            self.touch_view();
         }
         match pulse.save.then(|| self.save_state(&mut None)) {
             Some(Err(EngineError::Io(e))) if e.kind() == std::io::ErrorKind::WouldBlock => {

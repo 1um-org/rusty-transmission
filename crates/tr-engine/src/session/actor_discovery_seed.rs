@@ -80,7 +80,6 @@ impl SessionActor {
                 .discovery
                 .announcer
                 .queue_event(hash, AnnounceEvent::Stopped, now_unix);
-            self.touch_view();
         }
     }
 

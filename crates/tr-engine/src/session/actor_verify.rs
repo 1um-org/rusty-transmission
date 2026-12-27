@@ -86,7 +86,6 @@ impl SessionActor {
                 VerifyResult::Piece { piece, passed },
                 now,
             );
-            self.touch_view();
         }
         if matches!(step, VerifyStep::Finished | VerifyStep::Piece(_, _, true)) {
             let done = self.tel().verify_completed.saturating_add(1);
@@ -127,7 +126,6 @@ impl SessionActor {
             let move_prev = (finished && pending_move).then(|| self.previous_completeness(id));
             self.refresh_verified_paths(id, now, finished, move_prev, verified_root);
             self.promote_queued(now);
-            self.touch_view();
             let _ = self.start_verify();
             return;
         }
@@ -165,7 +163,6 @@ impl SessionActor {
                 ann.queue_event(qhash, AnnounceEvent::Started, now);
             }
             self.prepare_layout(qid);
-            self.touch_view();
         }
     }
 }

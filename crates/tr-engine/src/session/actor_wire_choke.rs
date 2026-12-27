@@ -170,7 +170,6 @@ impl SessionActor {
                 crate::session::actor::close_conn(&mut self.network.utp, id, now);
             }
         }
-        self.touch_view();
     }
 
     pub(in crate::session::actor) fn retry_utp_tcp(

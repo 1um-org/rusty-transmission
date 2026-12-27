@@ -1,12 +1,8 @@
-//! Revision bumps and engine-event publication.
+//! Engine-event publication.
 
 use super::{EngineEvent, SessionActor};
 
 impl SessionActor {
-    pub(in crate::session::actor) fn touch_view(&mut self) {
-        self.revision = self.revision.wrapping_add(1);
-    }
-
     pub(in crate::session::actor) fn publish(&mut self, event: EngineEvent) {
         let now = self.inbox.seams.clock.now_unix();
         self.removed
@@ -22,9 +18,6 @@ impl SessionActor {
                     crate::stats::telemetry::DisconnectReason::StopOrShutdown,
                 );
             }
-        }
-        if !matches!(event, EngineEvent::TorrentChanged(_)) {
-            self.touch_view();
         }
         let _ = self.inbox.events.send(event);
     }

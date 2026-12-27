@@ -214,7 +214,6 @@ async fn chunked_get_completes_despite_view_changes_between_pages() -> TestResul
             if let Some(result) = cursor.accept(page)? {
                 break result;
             }
-            actor.touch_view();
             if commands == 1 {
                 add(&mut actor, 101, &[100], now)?;
                 // The whole second chunk, and one torrent of the third.

@@ -171,7 +171,6 @@ impl SessionActor {
         if self.work.pending_pieces.contains_key(&id) {
             self.flush_wire_disk_if_needed(true);
         }
-        self.touch_view();
     }
 
     fn stranded_move_dest(&self, id: TorrentId) -> Option<(tr_codec::InfoHash, PathBuf, bool)> {

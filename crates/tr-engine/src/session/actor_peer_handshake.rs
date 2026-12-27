@@ -111,7 +111,6 @@ impl SessionActor {
                     self.network.utp_ids.insert(peer, id);
                 }
                 self.prime_peer(peer, torrent);
-                self.touch_view();
                 if outbound && !self.work.closing {
                     self.dial_peers();
                 }

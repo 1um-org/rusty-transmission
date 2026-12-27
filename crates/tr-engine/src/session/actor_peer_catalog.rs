@@ -277,7 +277,6 @@ impl SessionActor {
             let now = self.now_utp();
             close_conn(&mut self.network.utp, id, now);
         }
-        self.touch_view();
     }
 }
 

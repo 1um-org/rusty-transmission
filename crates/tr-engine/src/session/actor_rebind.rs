@@ -136,9 +136,6 @@ impl SessionActor {
             }
             self.publish(torrent_changed(*id));
         }
-        if !demoted.is_empty() {
-            self.touch_view();
-        }
         if layout_changed {
             let (st, mut ids) = (&self.inbox.state, Vec::new());
             for (&id, e) in &st.torrents.torrents {

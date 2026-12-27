@@ -49,7 +49,6 @@ impl SessionActor {
         {
             self.work.close_torrent_files(id);
         }
-        self.touch_view();
     }
 
     /// Drops a paused verify slot for `id`, freeing its open FDs and buffer.

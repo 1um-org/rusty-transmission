@@ -254,7 +254,6 @@ impl SessionActor {
         if let Some((id, p)) = out {
             self.network.dial.want_plans.remove(&id);
             let _ = self.stage_pieces(id, p);
-            self.touch_view();
         }
     }
     pub(super) fn finish_completion_move(

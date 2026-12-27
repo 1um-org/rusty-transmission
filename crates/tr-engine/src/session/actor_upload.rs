@@ -134,7 +134,6 @@ impl SessionActor {
             record_io_fault(entry, IoFault::Write, detail, now);
             entry.flags.mark_dirty(&mut entry.torrent);
         }
-        self.touch_view();
     }
     /// Relocates a finished torrent out of the incomplete directory.
     pub(in crate::session) fn start_completion_move(

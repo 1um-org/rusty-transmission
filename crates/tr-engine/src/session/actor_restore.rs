@@ -64,9 +64,6 @@ impl SessionActor {
         if torrents.values().any(|e| e.flags.dirty_resume) {
             self.network.timers.save_soon(tokio::time::Instant::now());
         }
-        if !ids.is_empty() {
-            self.touch_view();
-        }
         Ok(ids.len())
     }
 }

@@ -101,7 +101,6 @@ impl SessionActor {
                     record_io_fault(entry, IoFault::Read, &error.to_string(), now);
                 }
                 self.work.close_torrent_files(id);
-                self.touch_view();
                 self.disconnect_with(peer, DisconnectReason::IoError);
                 return true;
             }

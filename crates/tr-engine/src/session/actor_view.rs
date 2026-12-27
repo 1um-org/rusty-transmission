@@ -1,4 +1,4 @@
-//! Project session and torrent views from the current actor revision.
+//! Project session and torrent views from the current actor state.
 
 use std::io;
 use std::net::IpAddr;

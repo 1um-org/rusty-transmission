@@ -82,7 +82,6 @@ impl SessionActor {
                 self.fail_torrent_io(id, IoFault::Write, &err.to_string(), now);
             } else if relocated {
                 self.prepare_layout(id);
-                self.touch_view();
             }
         }
         if !self.work.closing {
@@ -236,7 +235,6 @@ impl SessionActor {
                 log::debug!("completion resume save deferred: {err}");
             }
         }
-        self.touch_view();
     }
 
     /// A failed flush drops its blocks, stops the torrent and keeps resume data truthful.

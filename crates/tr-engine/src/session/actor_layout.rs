@@ -287,7 +287,6 @@ impl SessionActor {
             }
             self.sync_swarm_state(id);
             let _ = self.start_verify();
-            self.touch_view();
             return true;
         }
         false
