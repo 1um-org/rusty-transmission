@@ -22,7 +22,7 @@ If it crashes or misbehaves: read its log before restarting it, and see "Debuggi
   <WebUI/>
   <TemplateURL/>
   <Icon/>
-  <ExtraParams>--user=99:100 --cap-drop=ALL --read-only --security-opt=no-new-privileges:true --tmpfs=/tmp --mount type=volume,src=rusty-vpn-run,dst=/run/vpn,readonly,volume-nocopy --restart=unless-stopped</ExtraParams>
+  <ExtraParams>--user=99:100 --cap-drop=ALL --read-only --security-opt=no-new-privileges:true --tmpfs=/tmp --mount type=volume,src=rusty-vpn-run,dst=/run/vpn,readonly,volume-nocopy --restart=unless-stopped --stop-timeout=60</ExtraParams>
   <PostArgs/>
   <CPUset/>
   <DateInstalled/>
