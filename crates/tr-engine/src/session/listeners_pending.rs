@@ -121,10 +121,6 @@ impl<T: Send + 'static> PendingHandshakes<T> {
         self.per_ip.get(&ip).copied().unwrap_or(0) > 0
     }
 
-    pub fn has_pending_outbound_addr(&self, addr: SocketAddr) -> bool {
-        self.dialing.iter().any(|&(_, a)| a == addr)
-    }
-
     pub(crate) fn has_outbound_ip(&self, hash: InfoHash, ip: IpAddr) -> bool {
         self.dialing.iter().any(|&(h, a)| h == hash && a.ip() == ip)
     }

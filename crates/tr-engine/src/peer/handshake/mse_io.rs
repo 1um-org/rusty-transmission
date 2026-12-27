@@ -235,10 +235,6 @@ impl MseCounts {
         *slot = slot.saturating_add(1);
     }
 
-    pub fn record_failure(&mut self) {
-        self.record_handshake_failure(false, HandshakeFailReason::IoOther);
-    }
-
     pub fn record_handshake_failure(&mut self, was_plain: bool, reason: HandshakeFailReason) {
         let (total, by_reason) = if was_plain {
             (&mut self.plain_failed, &mut self.plain_failed_by_reason)
@@ -354,7 +350,7 @@ mod counts_tests {
             read: rc4,
             write: rc4b,
         })));
-        c.record_failure();
+        c.record_handshake_failure(false, HandshakeFailReason::IoOther);
         let tcp = TransportKind::Tcp;
         let plain = |transport| Some(RetryPlan::RetryPlain { transport });
         c.record_retry(TransportKind::Utp, plain(tcp));

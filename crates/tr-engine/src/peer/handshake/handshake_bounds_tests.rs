@@ -1,5 +1,4 @@
 use std::io;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex};
 use tr_codec::CodecError;
@@ -14,8 +13,7 @@ use super::{
 };
 use crate::peer::handshake::HandshakeError;
 use crate::peer::handshake::mse::{
-    DH_POOL_MAX_SIZE, DhKeyPair, DhPool, MSE_CRYPTO_CACHE_CAP, MSE_CRYPTO_TTL_SEC, MseCryptoCache,
-    MseIo, RetryPlan, is_connect_level_error, plan_reconnect,
+    DH_POOL_MAX_SIZE, DhKeyPair, DhPool, MseIo, RetryPlan, is_connect_level_error, plan_reconnect,
 };
 use crate::peer::{PeerDirection, TransportKind};
 use crate::seams::RngMode;
@@ -320,48 +318,4 @@ fn utp_failed_timeout_only_and_reconnect_plans() -> TestResult {
         None
     );
     Ok(())
-}
-
-#[test]
-fn mse_crypto_cache_ttl_expiration_and_capacity() {
-    let mut cache = MseCryptoCache::default();
-    let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 6881);
-    assert_eq!(cache.prefers_plain(addr, 1_000), None);
-    assert!(cache.is_empty());
-
-    cache.record_outcome(addr, true, 1_000);
-    assert_eq!(cache.len(), 1);
-    assert_eq!(cache.prefers_plain(addr, 1_000), Some(true));
-    assert_eq!(
-        cache.prefers_plain(addr, 1_000 + MSE_CRYPTO_TTL_SEC - 1),
-        Some(true)
-    );
-    assert_eq!(cache.prefers_plain(addr, 1_000 + MSE_CRYPTO_TTL_SEC), None);
-
-    // Overwriting refreshes TTL and flips preference.
-    cache.record_outcome(addr, false, 2_000);
-    assert_eq!(
-        cache.prefers_plain(addr, 1_000 + MSE_CRYPTO_TTL_SEC),
-        Some(false)
-    );
-    cache.clear_expired(2_000 + MSE_CRYPTO_TTL_SEC - 1);
-    assert_eq!(cache.len(), 1);
-    cache.clear_expired(2_000 + MSE_CRYPTO_TTL_SEC);
-    assert!(cache.is_empty());
-
-    for i in 0..MSE_CRYPTO_CACHE_CAP {
-        let port = u16::try_from(10_000 + (i % 50_000)).unwrap_or(10_000);
-        let oct2 = u8::try_from((i >> 8) & 0xff).unwrap_or(0);
-        let oct3 = u8::try_from(i & 0xff).unwrap_or(0);
-        let a = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, oct2, oct3, 1)), port);
-        cache.record_outcome(a, i % 2 == 0, 5_000 + i as i64);
-    }
-    assert_eq!(cache.len(), MSE_CRYPTO_CACHE_CAP);
-    let extra = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 250, 250, 2)), 51413);
-    cache.record_outcome(extra, true, 5_000 + MSE_CRYPTO_CACHE_CAP as i64);
-    assert_eq!(cache.len(), MSE_CRYPTO_CACHE_CAP);
-    assert_eq!(
-        cache.prefers_plain(extra, 5_000 + MSE_CRYPTO_CACHE_CAP as i64),
-        Some(true)
-    );
 }

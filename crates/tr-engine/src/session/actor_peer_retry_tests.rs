@@ -7,10 +7,7 @@ use crate::discovery::DiscoveryToggles;
 use crate::log::LogRing;
 use crate::net::{FamilyPolicy, bind::BindAddresses};
 use crate::peer::handshake::HandshakeCrypto;
-use crate::peer::handshake::mse::{
-    MSE_CRYPTO_TTL_SEC, MseCounts, MseCryptoCache, RetryPlan, is_connect_level_engine_error,
-    is_connect_level_error,
-};
+use crate::peer::handshake::mse::{MseCounts, RetryPlan, is_connect_level_error};
 use crate::peer::utp::{UtpConnectionId, UtpEvent, UtpStream, command_channel};
 use crate::peer::{PeerSource, TransportKind};
 use crate::seams::{ManualClock, PrivacyProfile};
@@ -305,7 +302,7 @@ async fn utp_failed_dh_pool_recycle_outbound_index_skip_and_ban_redaction() -> R
 }
 
 #[test]
-fn connect_level_errors_skip_plaintext_retry_and_cache_ttl_and_split_counters() -> Res {
+fn connect_level_errors_skip_plaintext_retry_and_split_counters() -> Res {
     let peer = PeerAddr::new("127.0.0.1:6881".parse()?)?;
     let hash = InfoHash::from_bytes([0x88; 20]);
     let (mut ctx, _) = ctx(EncryptionMode::EncryptionPreferred, 7, 3)?;
@@ -333,8 +330,6 @@ fn connect_level_errors_skip_plaintext_retry_and_cache_ttl_and_split_counters() 
             ),
             None
         );
-        let wrapped = post_tcp_dial(handshake_error_with_mode(hs_err, false));
-        assert!(is_connect_level_engine_error(&wrapped));
     }
 
     let eof = HandshakeError::Io(io::Error::from(io::ErrorKind::UnexpectedEof));
@@ -350,16 +345,6 @@ fn connect_level_errors_skip_plaintext_retry_and_cache_ttl_and_split_counters() 
             transport: TransportKind::Tcp
         })
     );
-
-    let mut cache = MseCryptoCache::default();
-    let addr = peer.socket_addr();
-    cache.record_outcome(addr, true, 1_000);
-    assert_eq!(cache.prefers_plain(addr, 1_000), Some(true));
-    assert_eq!(
-        cache.prefers_plain(addr, 1_000 + MSE_CRYPTO_TTL_SEC - 1),
-        Some(true)
-    );
-    assert_eq!(cache.prefers_plain(addr, 1_000 + MSE_CRYPTO_TTL_SEC), None);
 
     let plain_eof = post_tcp_dial(handshake_error_with_mode(eof, true));
     let mse_codec = post_tcp_dial(handshake_error_with_mode(

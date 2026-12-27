@@ -300,11 +300,8 @@ async fn pending_handshakes_tracks_ip_and_dedups_same_torrent_ip_across_ports() 
     let exp = Instant::now() + HANDSHAKE_TIMEOUT;
 
     assert!(!pending.has_pending_ip(addr1.ip()));
-    assert!(!pending.has_pending_outbound_addr(addr1));
     assert!(pending.try_start_outbound((hash, addr1), exp, std::future::pending())?);
     assert!(pending.has_pending_ip(addr1.ip()));
-    assert!(pending.has_pending_outbound_addr(addr1));
-    assert!(!pending.has_pending_outbound_addr(addr2));
     // Same torrent + same IP on a different port is rejected by can_start_outbound.
     assert!(!pending.try_start_outbound((hash, addr2), exp, std::future::pending())?);
     // Distinct torrent on the same IP is still permitted.

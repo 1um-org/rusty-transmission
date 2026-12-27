@@ -3,7 +3,7 @@
 #[path = "mse_io.rs"]
 mod mse_io;
 
-use std::{collections::HashMap, fmt, io, net::SocketAddr};
+use std::{fmt, io};
 
 use tokio::io::{AsyncRead, AsyncWrite};
 use tr_codec::crypto::dh768::Dh768;
@@ -27,64 +27,6 @@ use crate::seams::RngMode;
 pub const DH_KEY_LEN: usize = 96;
 pub const DH_PRIV_LEN: usize = 20;
 pub const DH_POOL_MAX_SIZE: usize = 32;
-pub const MSE_CRYPTO_CACHE_CAP: usize = 4096;
-pub const MSE_CRYPTO_TTL_SEC: i64 = 2 * 3600;
-
-#[derive(Debug, Clone, Copy)]
-struct CryptoCacheEntry {
-    plain: bool,
-    expires_at: i64,
-}
-
-/// Per-address crypto preference cache (`cap = 4096`, `TTL = 2h`).
-#[derive(Debug, Default)]
-pub struct MseCryptoCache {
-    entries: HashMap<SocketAddr, CryptoCacheEntry>,
-}
-
-impl MseCryptoCache {
-    pub fn record_outcome(&mut self, addr: SocketAddr, plain: bool, now_sec: i64) {
-        if self.entries.len() >= MSE_CRYPTO_CACHE_CAP && !self.entries.contains_key(&addr) {
-            self.clear_expired(now_sec);
-            if self.entries.len() >= MSE_CRYPTO_CACHE_CAP
-                && let Some(oldest) = self
-                    .entries
-                    .iter()
-                    .min_by_key(|(_, entry)| entry.expires_at)
-                    .map(|(k, _)| *k)
-            {
-                self.entries.remove(&oldest);
-            }
-        }
-        self.entries.insert(
-            addr,
-            CryptoCacheEntry {
-                plain,
-                expires_at: now_sec.saturating_add(MSE_CRYPTO_TTL_SEC),
-            },
-        );
-    }
-
-    pub fn prefers_plain(&self, addr: SocketAddr, now_sec: i64) -> Option<bool> {
-        self.entries
-            .get(&addr)
-            .filter(|entry| now_sec < entry.expires_at)
-            .map(|entry| entry.plain)
-    }
-
-    pub fn clear_expired(&mut self, now_sec: i64) {
-        self.entries.retain(|_, entry| now_sec < entry.expires_at);
-    }
-
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-}
-
 #[derive(Clone)]
 pub struct DhKeyPair {
     pub dh: Dh768,
@@ -335,28 +277,6 @@ pub fn is_connect_level_error(err: &HandshakeError) -> bool {
         | HandshakeError::SelfConnection
         | HandshakeError::Codec(_) => false,
     }
-}
-
-/// `EngineError` counterpart to [`is_connect_level_error`].
-pub fn is_connect_level_engine_error(err: &crate::error::EngineError) -> bool {
-    let crate::error::EngineError::Io(e) = err else {
-        return false;
-    };
-    if is_connect_level_io_kind(e.kind()) {
-        return true;
-    }
-    let mut cur: Option<&(dyn std::error::Error + 'static)> =
-        e.get_ref().map(|r| r as &(dyn std::error::Error + 'static));
-    while let Some(src) = cur {
-        if let Some(hs) = src.downcast_ref::<HandshakeError>() {
-            return is_connect_level_error(hs);
-        }
-        if let Some(ioe) = src.downcast_ref::<io::Error>() {
-            return is_connect_level_io_kind(ioe.kind());
-        }
-        cur = src.source();
-    }
-    false
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
