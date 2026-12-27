@@ -26,6 +26,11 @@ pub struct DhtTelemetryDetail {
     pub queries_by_kind: [u64; 4],
     pub krpc_errors: u64,
     pub send_drops: u64,
+    pub inbound_queries: u64,
+    pub inbound_rate_limit_drops: u64,
+    pub outbound_queries: u64,
+    pub outbound_timeouts: u64,
+    pub outbound_rate_limit_drops: u64,
 }
 
 impl DhtHandle {
@@ -210,6 +215,28 @@ mod tests {
                 .request(addr(port), Request::Probe(QueryKind::Maint), None, NOW);
         }
         assert_eq!(krpc.snapshot(&routing).queries_sent, MAX_PENDING as u64);
+        let d = krpc.detail_snapshot(true);
+        assert_eq!(d.outbound_queries, MAX_PENDING as u64);
+        assert!(d.outbound_rate_limit_drops > 0);
+        assert_eq!((d.inbound_queries, d.inbound_rate_limit_drops), (0, 0));
+    }
+
+    #[test]
+    fn outbound_send_backpressure_increments_outbound_rate_limit_drops() {
+        let (mut krpc, routing, udp_rx) = rig();
+        drop(udp_rx);
+        krpc.probe(addr(6001), NOW);
+        let s = krpc.snapshot(&routing);
+        let d = krpc.detail_snapshot(true);
+        assert_eq!(s.queries_sent, 0);
+        assert_eq!(
+            (
+                d.outbound_queries,
+                d.send_drops,
+                d.outbound_rate_limit_drops
+            ),
+            (0, 1, 1)
+        );
     }
 
     #[test]

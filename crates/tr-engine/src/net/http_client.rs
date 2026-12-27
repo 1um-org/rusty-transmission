@@ -8,7 +8,7 @@ use http::{HeaderMap, Response};
 use tr_codec::BoundedBody;
 
 use super::bind::BindAddresses;
-use super::dns::DnsSource;
+use super::dns::{DnsLookupKind, DnsSource};
 #[cfg(test)]
 pub(super) use super::http_body::append_body;
 pub(super) use super::http_body::is_redirect;
@@ -155,7 +155,9 @@ impl HttpClient<'_> {
     ) -> Result<Response<BoundedBody>, EngineError> {
         tokio::time::timeout(self.timeout, async {
             let request = build_request(url, headers, redirected)?;
-            let stream = self.connect_dns(dns, url, redirected, net).await?;
+            let stream = self
+                .connect_dns(dns, url, redirected, DnsLookupKind::from(kind), net)
+                .await?;
             exchange(stream, request, kind).await
         })
         .await
@@ -167,6 +169,7 @@ impl HttpClient<'_> {
         dns: &mut DnsSource<'_>,
         url: &AllowedUrl,
         redirected: bool,
+        dns_kind: DnsLookupKind,
         net: &mut NetCounters,
     ) -> Result<Transport, EngineError> {
         let target = url.as_url();
@@ -189,10 +192,12 @@ impl HttpClient<'_> {
             .as_deref()
             .unwrap_or(&target.host_wo_brackets);
         let stream = if let Some(proxy) = self.proxy {
-            self.connect_via_proxy(dns, proxy, (host, target.port), net)
+            self.connect_via_proxy(dns, proxy, (host, target.port), dns_kind, net)
                 .await?
         } else {
-            let addresses = self.direct_addresses(dns, url, redirected, net).await?;
+            let addresses = self
+                .direct_addresses(dns, url, redirected, dns_kind, net)
+                .await?;
             Box::new(connect_any(addresses, self.bind, self.timeout).await?) as Transport
         };
         if https {
@@ -209,6 +214,7 @@ impl HttpClient<'_> {
         dns: &mut DnsSource<'_>,
         url: &AllowedUrl,
         redirected: bool,
+        dns_kind: DnsLookupKind,
         net: &mut NetCounters,
     ) -> Result<Vec<SocketAddr>, EngineError> {
         let v6 = self.allows_family(IpFamily::V6);
@@ -216,7 +222,8 @@ impl HttpClient<'_> {
             Some(address) => vec![address],
             None => {
                 let (host, port) = (&url.as_url().host_wo_brackets, url.as_url().port);
-                dns.resolve_counted(host, port, v6, net).await?
+                dns.resolve_counted_kind(host, port, v6, dns_kind, net)
+                    .await?
             }
         };
         let (mut denied, mut permitted) = (None, Vec::new());
@@ -242,12 +249,13 @@ impl HttpClient<'_> {
         dns: &mut DnsSource<'_>,
         proxy: &ProxyConfig,
         (host, port): (&str, u16),
+        dns_kind: DnsLookupKind,
         net: &mut NetCounters,
     ) -> Result<Transport, EngineError> {
         let (family, v6) = (self.family_policy(), self.allows_family(IpFamily::V6));
         // The configured proxy is operator-chosen: no SSRF check on its own address.
         let addresses = dns
-            .resolve_counted(proxy.host(), proxy.port(), v6, net)
+            .resolve_counted_kind(proxy.host(), proxy.port(), v6, dns_kind, net)
             .await?;
         let check = |address| self.require_addr_family(address);
         let dial = |address, limit| {

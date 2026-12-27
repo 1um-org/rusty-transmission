@@ -27,10 +27,48 @@ async fn cached_block_is_served_without_a_disk_read() -> Res {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn uncached_block_is_read_by_a_worker_and_counts_one_miss() -> Res {
+async fn empty_cache_bypasses_lookup_and_counts_zero_misses() -> Res {
+    let mut seed = Seed::new("up-bypass-empty").await?;
+    let file: Vec<u8> = (0..4).flat_map(pattern).collect();
+    std::fs::write(seed.tmp.0.join("downloads/u.bin"), file)?;
+    let want = req(2, 0, 16_384);
+    seed.request(want)?;
+    seed.actor.pump_uploads();
+    seed.actor.prepare_layout(seed.tid);
+    seed.settle().await?;
+    seed.expect_piece(want, &pattern(2)).await?;
+    assert_eq!(seed.counters(), (0, 0, 1, 16_384));
+    seed.close().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn other_torrent_cached_still_bypasses_miss_for_uncached_torrent() -> Res {
+    let mut seed = Seed::new("up-bypass-other").await?;
+    let file: Vec<u8> = (0..4).flat_map(pattern).collect();
+    std::fs::write(seed.tmp.0.join("downloads/u.bin"), file)?;
+    {
+        let st = &mut seed.actor.inbox.state;
+        st.cache
+            .insert_block(&mut st.blocks, seed.tid.0 + 100, 0, Bytes::from(pattern(0)))?;
+    }
+    let want = req(2, 0, 16_384);
+    seed.request(want)?;
+    seed.actor.pump_uploads();
+    seed.actor.prepare_layout(seed.tid);
+    seed.settle().await?;
+    seed.expect_piece(want, &pattern(2)).await?;
+    assert_eq!(seed.counters(), (0, 0, 1, 16_384));
+    seed.close().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn uncached_block_with_torrent_blocks_cached_counts_one_miss() -> Res {
     let mut seed = Seed::new("up-miss").await?;
     let file: Vec<u8> = (0..4).flat_map(pattern).collect();
     std::fs::write(seed.tmp.0.join("downloads/u.bin"), file)?;
+    seed.cache(0)?;
     let want = req(2, 0, 16_384);
     seed.request(want)?;
     // The first pump defers the request until the layout is ready: still one miss in the end.

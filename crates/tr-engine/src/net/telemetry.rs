@@ -1,6 +1,8 @@
 //! Plain (non-atomic) network-privacy counters. `net` may not import `stats`, so the owner copies
 //! these into `Telemetry` after `take_telemetry`. No URLs, hosts, or addresses are retained.
 
+use std::time::Duration;
+
 use crate::error::EngineError;
 
 /// Closed set of SSRF block reasons; the discriminant is the counter index. Schema slot 7 is
@@ -59,19 +61,40 @@ impl SsrfBlockReason {
     }
 }
 
+/// Maps an idle HTTP connection age in milliseconds to one of six buckets:
+/// `<=1s`, `<=5s`, `<=15s`, `<=30s`, `<=60s`, `>60s`.
+pub const fn idle_age_bucket_ms(ms: u64) -> usize {
+    match ms {
+        0..=1_000 => 0,
+        1_001..=5_000 => 1,
+        5_001..=15_000 => 2,
+        15_001..=30_000 => 3,
+        30_001..=60_000 => 4,
+        _ => 5,
+    }
+}
+
 #[derive(Default, Clone)]
 pub struct NetCounters {
     pub dns_hits: u64,
     pub dns_misses: u64,
     pub dns_err: u64,
+    pub dns_neg_hits: u64,
+    pub dns_err_degraded: u64,
     pub http_pool_hits: u64,
     pub http_pool_misses: u64,
     pub http_pool_stale: u64,
+    pub http_pool_retry_ok: u64,
+    pub http_pool_https_hits: u64,
+    pub http_pool_https_misses: u64,
+    pub http_pool_idle_age_ms_buckets: [u64; 6],
     pub proxy_connect_ok: u64,
     pub proxy_connect_err: u64,
     pub vpn_strict_rebind_rollbacks: u64,
     pub vpn_strict_setting_locks: u64,
     pub ssrf_blocks_by_reason: [u64; SsrfBlockReason::COUNT],
+    pub tracker_err_degraded: u64,
+    pub degraded_window: bool,
     /// Payload of one webseed batch's completed blocks. Read per batch, so `merge` skips it.
     pub webseed_payload_bytes: u64,
 }
@@ -81,25 +104,68 @@ fn bump(slot: &mut u64) {
 }
 
 impl NetCounters {
+    pub fn set_degraded_window(&mut self, degraded: bool) {
+        self.degraded_window = degraded;
+    }
+
     /// `cached` is a TTL-cache answer; otherwise the lookup went to the resolver.
     pub fn dns(&mut self, cached: bool, ok: bool) {
-        bump(match (ok, cached) {
-            (false, _) => &mut self.dns_err,
-            (true, true) => &mut self.dns_hits,
-            (true, false) => &mut self.dns_misses,
-        });
+        match (ok, cached) {
+            (false, _) => {
+                bump(&mut self.dns_err);
+                if self.degraded_window {
+                    bump(&mut self.dns_err_degraded);
+                }
+            }
+            (true, true) => bump(&mut self.dns_hits),
+            (true, false) => bump(&mut self.dns_misses),
+        }
+    }
+
+    pub fn dns_neg_hit(&mut self) {
+        bump(&mut self.dns_neg_hits);
     }
 
     pub fn pool(&mut self, hit: bool) {
-        bump(if hit {
-            &mut self.http_pool_hits
+        self.pool_for(false, hit);
+    }
+
+    pub fn pool_for(&mut self, https: bool, hit: bool) {
+        if hit {
+            bump(&mut self.http_pool_hits);
+            if https {
+                bump(&mut self.http_pool_https_hits);
+            }
         } else {
-            &mut self.http_pool_misses
-        });
+            bump(&mut self.http_pool_misses);
+            if https {
+                bump(&mut self.http_pool_https_misses);
+            }
+        }
+    }
+
+    pub fn pool_idle_age(&mut self, age: Duration) {
+        let ms = u64::try_from(age.as_millis()).unwrap_or(u64::MAX);
+        if let Some(slot) = self
+            .http_pool_idle_age_ms_buckets
+            .get_mut(idle_age_bucket_ms(ms))
+        {
+            bump(slot);
+        }
+    }
+
+    pub fn pool_retry_ok(&mut self) {
+        bump(&mut self.http_pool_retry_ok);
     }
 
     pub fn pool_stale(&mut self) {
         bump(&mut self.http_pool_stale);
+    }
+
+    pub fn tracker_err(&mut self) {
+        if self.degraded_window {
+            bump(&mut self.tracker_err_degraded);
+        }
     }
 
     pub fn proxy(&mut self, ok: bool) {
@@ -145,9 +211,24 @@ impl NetCounters {
         add(&mut self.dns_hits, other.dns_hits);
         add(&mut self.dns_misses, other.dns_misses);
         add(&mut self.dns_err, other.dns_err);
+        add(&mut self.dns_neg_hits, other.dns_neg_hits);
+        add(&mut self.dns_err_degraded, other.dns_err_degraded);
         add(&mut self.http_pool_hits, other.http_pool_hits);
         add(&mut self.http_pool_misses, other.http_pool_misses);
         add(&mut self.http_pool_stale, other.http_pool_stale);
+        add(&mut self.http_pool_retry_ok, other.http_pool_retry_ok);
+        add(&mut self.http_pool_https_hits, other.http_pool_https_hits);
+        add(
+            &mut self.http_pool_https_misses,
+            other.http_pool_https_misses,
+        );
+        for (dst, src) in self
+            .http_pool_idle_age_ms_buckets
+            .iter_mut()
+            .zip(other.http_pool_idle_age_ms_buckets)
+        {
+            add(dst, src);
+        }
         add(&mut self.proxy_connect_ok, other.proxy_connect_ok);
         add(&mut self.proxy_connect_err, other.proxy_connect_err);
         add(
@@ -165,6 +246,8 @@ impl NetCounters {
         {
             add(dst, src);
         }
+        add(&mut self.tracker_err_degraded, other.tracker_err_degraded);
+        self.degraded_window |= other.degraded_window;
     }
 }
 
@@ -221,5 +304,56 @@ mod tests {
             (1, 1)
         );
         assert_eq!(c.dns_hits, 0);
+        assert!(!c.degraded_window);
+    }
+
+    #[test]
+    fn new_counters_merge_take_and_respect_degraded_window() {
+        let mut a = NetCounters::default();
+        a.set_degraded_window(true);
+        a.dns(false, false);
+        a.dns_neg_hit();
+        a.tracker_err();
+        a.pool_for(true, true);
+        a.pool_for(true, false);
+        a.pool_retry_ok();
+        for ms in [0, 1_500, 10_000, 20_000, 45_000, 75_000] {
+            a.pool_idle_age(Duration::from_millis(ms));
+        }
+
+        let mut b = NetCounters::default();
+        b.dns(false, false);
+        b.tracker_err();
+        assert_eq!((b.dns_err_degraded, b.tracker_err_degraded), (0, 0));
+
+        b.merge(&a);
+        assert!(b.degraded_window);
+        assert_eq!(
+            (
+                b.dns_err,
+                b.dns_neg_hits,
+                b.dns_err_degraded,
+                b.tracker_err_degraded
+            ),
+            (2, 1, 1, 1)
+        );
+        assert_eq!(
+            (
+                b.http_pool_hits,
+                b.http_pool_misses,
+                b.http_pool_https_hits,
+                b.http_pool_https_misses,
+                b.http_pool_retry_ok
+            ),
+            (1, 1, 1, 1, 1)
+        );
+        assert_eq!(b.http_pool_idle_age_ms_buckets, [1, 1, 1, 1, 1, 1]);
+
+        let drained = b.take_telemetry();
+        assert!(drained.degraded_window);
+        assert_eq!(drained.http_pool_idle_age_ms_buckets, [1, 1, 1, 1, 1, 1]);
+        assert!(!b.degraded_window);
+        assert_eq!(b.dns_err_degraded, 0);
+        assert_eq!(b.http_pool_idle_age_ms_buckets, [0; 6]);
     }
 }

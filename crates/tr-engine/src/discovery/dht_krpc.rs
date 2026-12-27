@@ -27,6 +27,7 @@ pub(super) struct Krpc {
     pub(super) storage: PeerStorage,
     pub(super) secret: [u8; 32],
     pub(super) ctrl: Option<watch::Receiver<DhtControl>>,
+    pub(super) inbound_queries: u64,
     pub(super) rate_limit_drops: u64,
     pub(super) peers_found: u64,
 }
@@ -50,6 +51,7 @@ impl Krpc {
             maint: MaintState::new(now),
             storage: PeerStorage::default(),
             ctrl: None,
+            inbound_queries: 0,
             rate_limit_drops: 0,
             peers_found: 0,
         }
@@ -71,9 +73,14 @@ impl Krpc {
             return;
         }
         match msg.body {
-            KrpcBody::Query(query) if self.limiter.take(now) => {
-                let body = self.query(src, query, routing, now);
-                self.queries.send(src, msg.tid, body);
+            KrpcBody::Query(query) => {
+                self.inbound_queries = self.inbound_queries.saturating_add(1);
+                if self.limiter.take(now) {
+                    let body = self.query(src, query, routing, now);
+                    self.queries.send(src, msg.tid, body);
+                } else {
+                    self.rate_limit_drops = self.rate_limit_drops.saturating_add(1);
+                }
             }
             KrpcBody::Reply(reply) => {
                 if let Some(request) = self.queries.complete(src, &msg.tid, now) {
@@ -93,9 +100,6 @@ impl Krpc {
                         }
                     }
                 }
-            }
-            KrpcBody::Query(_) => {
-                self.rate_limit_drops = self.rate_limit_drops.saturating_add(1);
             }
         }
     }

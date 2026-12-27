@@ -219,5 +219,5 @@ fn additive_defaults_and_disconnect_slots_are_preserved() {
 
 #[test]
 fn telemetry_is_fixed_and_small() {
-    assert!(size_of::<Telemetry>() <= 4096);
+    assert!(size_of::<Telemetry>() <= 5120);
 }

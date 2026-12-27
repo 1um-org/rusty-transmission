@@ -128,6 +128,19 @@ impl SessionActor {
         self.tel_aux.mse_counts.drain_telemetry(tel);
         self.network.discovery.announcer.drain_telemetry(tel);
         self.inbox.state.blocklist.drain_telemetry(tel);
+        let webseed_errs = self.work.webseeds.take_error_deltas();
+        let by_reason = &mut self.telemetry.discovery.webseed_errors_by_reason;
+        for (slot, n) in by_reason.iter_mut().zip(webseed_errs) {
+            add1(slot, n);
+        }
+        let (mut meta_bytes, mut buf_bytes) = (0u64, 0u64);
+        for e in self.inbox.state.torrents.torrents.values() {
+            let (m, b) = e.torrent.memory_gauges();
+            meta_bytes = meta_bytes.saturating_add(m);
+            buf_bytes = buf_bytes.saturating_add(b);
+        }
+        self.telemetry.process.mem_metainfo_bytes = meta_bytes;
+        self.telemetry.process.mem_torrent_buffers_bytes = buf_bytes;
         let (enters, clears, skips) = self.inbox.state.tel.take_preserve();
         let uq_now = self.work.upload_queue.len() as u64;
         let peak = self.work.upload_queue_peak.max(uq_now);

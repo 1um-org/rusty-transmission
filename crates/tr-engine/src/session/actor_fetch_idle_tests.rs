@@ -41,8 +41,8 @@ fn tracker_job(actor: &SessionActor, url: &str) -> R<FetchJob> {
     Ok(job)
 }
 
-/// Runs one announce through the real pump. Returns its new pool hits, misses and stale count.
-async fn announce(actor: &mut SessionActor, url: &str, tag: u8) -> R<[u64; 3]> {
+/// Runs one announce through the real pump. Returns its new pool hits, misses, stale, and retry_ok counts.
+async fn announce_full(actor: &mut SessionActor, url: &str, tag: u8) -> R<[u64; 4]> {
     let hash = InfoHash::from_bytes([tag; 20]);
     let list = AnnounceList::from_tiers(&[vec![url.to_owned()]]);
     let ann = &mut actor.network.discovery.announcer;
@@ -64,7 +64,13 @@ async fn announce(actor: &mut SessionActor, url: &str, tag: u8) -> R<[u64; 3]> {
         net.http_pool_hits,
         net.http_pool_misses,
         net.http_pool_stale,
+        net.http_pool_retry_ok,
     ])
+}
+
+async fn announce(actor: &mut SessionActor, url: &str, tag: u8) -> R<[u64; 3]> {
+    let [h, m, s, _] = announce_full(actor, url, tag).await?;
+    Ok([h, m, s])
 }
 
 async fn run_with_server<S>(
@@ -112,14 +118,14 @@ async fn consecutive_announces_share_a_connection_until_it_expires() -> R {
 
     let mut job = tracker_job(&actor, &url)?;
     let pool = &mut actor.network.http_in_flight.idle;
-    assert_eq!(pool.0.len(), 1);
+    assert_eq!(pool.len(), 1);
     job.raw_proxy = Some("http://127.0.0.1:9".into());
     let other_route = pool.checkout(&job).ok_or("lease")?;
-    assert_eq!((other_route.idle.idle_len(), pool.0.len()), (0, 1));
+    assert_eq!((other_route.idle.idle_len(), pool.len()), (0, 1));
     pool.checkin(Some(other_route));
-    assert_eq!(pool.0.len(), 1);
+    assert_eq!(pool.len(), 1);
     pool.evict(Instant::now() + IDLE_TTL);
-    assert!(pool.0.is_empty());
+    assert!(pool.is_empty());
     Ok(())
 }
 
@@ -138,10 +144,49 @@ async fn a_reused_connection_closed_by_the_tracker_is_replaced_once() -> R {
         answer(&mut second).await
     };
     let run = async {
-        assert_eq!(announce(&mut actor, &url, 1).await?, [0, 1, 0]);
-        assert_eq!(announce(&mut actor, &url, 2).await?, [1, 1, 1]);
+        assert_eq!(announce_full(&mut actor, &url, 1).await?, [0, 1, 0, 0]);
+        assert_eq!(announce_full(&mut actor, &url, 2).await?, [1, 1, 1, 1]);
         R::Ok(())
     };
     run_with_server(serve, run).await?;
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn idle_pool_evicts_http_at_60s_and_keeps_https_until_90s() -> R {
+    use crate::net::http_pool::{HTTP_IDLE_TTL, HTTPS_IDLE_TTL};
+
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(NOW), "idle-proto-ttl")?;
+    let http_job = tracker_job(&actor, "http://192.0.2.10:80/announce")?;
+    let https_job = tracker_job(&actor, "https://192.0.2.10:443/announce")?;
+    let pool = &mut actor.network.http_in_flight.idle;
+
+    let mut http_lease = pool.checkout(&http_job).ok_or("http lease")?;
+    let (a, _a_peer) = tokio::io::duplex(64);
+    http_lease
+        .idle
+        .store_duplex_for_test(http_lease.origin.clone(), a, Instant::now())
+        .await?;
+    pool.checkin(Some(http_lease));
+
+    let mut https_lease = pool.checkout(&https_job).ok_or("https lease")?;
+    let (b, _b_peer) = tokio::io::duplex(64);
+    https_lease
+        .idle
+        .store_duplex_for_test(https_lease.origin.clone(), b, Instant::now())
+        .await?;
+    pool.checkin(Some(https_lease));
+    assert_eq!(pool.len(), 2);
+
+    tokio::time::advance(HTTP_IDLE_TTL + Duration::from_secs(5)).await;
+    pool.evict(Instant::now());
+    assert_eq!(pool.len(), 1);
+    let kept = pool.checkout(&https_job).ok_or("https kept")?;
+    assert_eq!(kept.idle.idle_len(), 1);
+    pool.checkin(Some(kept));
+
+    tokio::time::advance(HTTPS_IDLE_TTL).await;
+    pool.evict(Instant::now());
+    assert!(pool.is_empty());
     Ok(())
 }

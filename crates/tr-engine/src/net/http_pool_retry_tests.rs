@@ -51,6 +51,78 @@ async fn reuse<F: Future<Output = io::Result<Option<DuplexStream>>>>(
 }
 
 #[tokio::test(flavor = "current_thread")]
+async fn stale_retry_win_increments_retry_ok_and_buckets_idle_age() -> R {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let addr = listener.local_addr()?;
+    let url = AllowedUrl::parse(&format!("http://{addr}/announce"))?;
+    let profile = PrivacyProfile::UpstreamCompat;
+    let env = EnvMode::Fixed(Default::default());
+    let policy = SsrfPolicy::new(profile, Some(true), true, 0, &env)?;
+    let client = HttpClient {
+        tls: None,
+        proxy: None,
+        policy: &policy,
+        bind: None,
+        ipv6_enabled: false,
+        timeout: Duration::from_secs(5),
+    };
+    let (ours, mut theirs) = tokio::io::duplex(4096);
+    let mut idle = KeepAlive::default();
+    let old = tokio::time::Instant::now()
+        .checked_sub(Duration::from_secs(10))
+        .ok_or("instant underflow")?;
+    idle.store_at(
+        PoolKey::of(&url, false),
+        Live::open(Box::new(ours)).await?,
+        old,
+    );
+
+    let drop_stale = async move {
+        let mut buf = [0u8; 1024];
+        let _ = theirs.read(&mut buf).await?;
+        drop(theirs);
+        Ok::<(), io::Error>(())
+    };
+    let serve_fresh = async {
+        let (mut stream, _) = listener.accept().await?;
+        let mut buf = [0u8; 1024];
+        let _ = stream.read(&mut buf).await?;
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+            .await
+    };
+    let handle = DnsHandle::new(1, 1);
+    let mut dns = DnsSource::Handle(&handle);
+    let fetch = client.get_keepalive(
+        &mut dns,
+        &mut idle,
+        &url,
+        HeaderMap::new(),
+        false,
+        ResponseKind::Announce,
+    );
+    let (r1, r2, resp) = tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(drop_stale, serve_fresh, fetch)
+    })
+    .await?;
+    r1?;
+    r2?;
+    assert_eq!(resp?.body().as_slice(), b"ok");
+    let net = idle.take_telemetry();
+    assert_eq!(
+        (
+            net.http_pool_hits,
+            net.http_pool_misses,
+            net.http_pool_stale,
+            net.http_pool_retry_ok
+        ),
+        (1, 1, 1, 1)
+    );
+    assert_eq!(net.http_pool_idle_age_ms_buckets, [0, 0, 1, 0, 0, 0]);
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
 async fn a_pooled_connection_is_reused_and_kept() -> R {
     let (body, counts, idle) = reuse(|mut server| async move {
         assert!(server.read(&mut [0; 1024]).await? > 0);

@@ -120,9 +120,19 @@ impl SessionActor {
         let mut cancel = self.network.http_cancel.subscribe();
         let cooldown = self.network.http_in_flight.tls_cooldown.clone();
         let dns = self.network.dns.clone();
+        let degraded = dns.is_degraded()
+            || self
+                .network
+                .http_in_flight
+                .idle
+                .is_degraded(tokio::time::Instant::now());
         self.work.spawn_reserved(&handle, async move {
             let mut transferred = 0;
             let mut net = crate::net::telemetry::NetCounters::default();
+            net.set_degraded_window(degraded);
+            if let Some(lease) = &mut lease {
+                lease.idle.set_degraded_window(degraded);
+            }
             let mut lazy_tls = LazyTls {
                 config: None,
                 cooldown: Some(cooldown),
@@ -281,11 +291,35 @@ impl SessionActor {
     pub(in crate::session::actor) fn finish_http(&mut self, done: HttpDone) {
         self.network.http_in_flight.leave(done.category);
         self.network.http_in_flight.idle.checkin(done.lease);
+        let non_closed_err = matches!(
+            &done.result,
+            Err(error)
+                if crate::session::EngineHandleError::from_engine_error(error)
+                    != Some(crate::session::EngineHandleError::Closed)
+        );
+        let now = tokio::time::Instant::now();
+        self.network
+            .http_in_flight
+            .idle
+            .note_http_result(done.result.is_ok(), non_closed_err, now);
+        let prev_degraded = self
+            .network
+            .discovery
+            .announcer
+            .net_counters()
+            .degraded_window;
         self.network
             .discovery
             .announcer
             .net_counters()
             .merge(&done.net);
+        let live_degraded =
+            self.network.dns.is_degraded() || self.network.http_in_flight.idle.is_degraded(now);
+        self.network
+            .discovery
+            .announcer
+            .net_counters()
+            .set_degraded_window(prev_degraded || live_degraded);
         let payload = done.net.webseed_payload_bytes;
         self.network.discovery.announcer.note_webseed_bytes(payload);
         self.record_lazy_tls(done.lazy_tls);

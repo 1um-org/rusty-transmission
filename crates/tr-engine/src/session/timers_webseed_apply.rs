@@ -28,9 +28,9 @@ pub(in crate::session) fn apply_webseed_blocks(
     let (manager, state, has_layout) = net;
     let (options, now_ms) = timing;
     let source = webseeds.task_source(task.task_id);
-    webseeds.finish_reserved_task(
+    webseeds.finish_reserved_task_with_error(
         &task,
-        result.is_ok(),
+        result.as_ref().err(),
         Some(task.transferred),
         &mut state.bandwidth,
         now_ms,

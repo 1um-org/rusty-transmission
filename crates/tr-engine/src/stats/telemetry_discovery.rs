@@ -42,6 +42,15 @@ pub struct DiscoveryTelemetry {
     pub tracker_udp_timeouts_by_phase: [u64; 3],
     /// 0=500ms_1s, 1=1_3s, 2=3_10s, 3=gt10s.
     pub tracker_latency_gt500_buckets: [u64; 4],
+    pub tracker_udp_connect_coalesced: u64,
+    pub dht_inbound_queries: u64,
+    pub dht_inbound_rate_limit_drops: u64,
+    pub dht_outbound_queries: u64,
+    pub dht_outbound_timeouts: u64,
+    pub dht_outbound_rate_limit_drops: u64,
+    pub webseed_errors_by_reason: [u64; 5],
+    pub tracker_latency_ok_ms_buckets: [u64; 6],
+    pub tracker_latency_timeout_ms_buckets: [u64; 6],
 }
 
 #[derive(Default)]
@@ -57,4 +66,11 @@ pub struct NetworkPrivacyTelemetry {
     pub vpn_strict_rebind_rollbacks: u64,
     pub vpn_strict_setting_locks: u64,
     pub ssrf_blocks_by_reason: [u64; 8],
+    pub dns_neg_hits: u64,
+    pub dns_err_degraded: u64,
+    pub tracker_err_degraded: u64,
+    pub http_pool_retry_ok: u64,
+    pub http_pool_https_hits: u64,
+    pub http_pool_https_misses: u64,
+    pub http_pool_idle_age_ms_buckets: [u64; 6],
 }

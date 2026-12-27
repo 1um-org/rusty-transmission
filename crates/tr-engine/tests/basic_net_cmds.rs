@@ -77,7 +77,7 @@ async fn socks5h_encodes_an_ipv6_literal_as_atyp_4() -> TestResult {
 
 #[tokio::test(flavor = "current_thread")]
 async fn webseed_200_ok_is_rejected_before_reading_a_64_mib_body() -> TestResult {
-    assert_eq!(ResponseKind::Webseed.cap(), 256 << 10);
+    assert_eq!(ResponseKind::Webseed.cap(), 1 << 20);
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}/whole", listener.local_addr()?);
     let policy = policy()?;

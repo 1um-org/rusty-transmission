@@ -282,5 +282,8 @@ fn block_cache_and_pool_telemetry_accuracy() -> TestResult {
     for (_, b) in evicted.1 {
         pool.reclaim(b);
     }
+    assert!(cache.is_empty());
+    assert!(!cache.has_torrent_blocks(1));
+    assert!(!cache.has_torrent_blocks(2));
     Ok(())
 }

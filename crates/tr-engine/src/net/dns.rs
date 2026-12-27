@@ -6,15 +6,46 @@ use std::time::Duration;
 
 use tokio::sync::oneshot;
 
+use super::http_caps::ResponseKind;
 use super::telemetry::NetCounters;
 use super::{FamilyPolicy, IpFamily};
 use crate::error::EngineError;
-use crate::seams::DnsHandle;
+use crate::seams::{DNS_NEG_CACHE_TTL, DnsHandle};
 use crate::spawner::DnsProcPool;
 
 pub type DnsReply = oneshot::Receiver<Result<Vec<SocketAddr>, EngineError>>;
 
-const DEFAULT_TTL: Duration = Duration::from_secs(60);
+const TRACKER_WEBSEED_TTL: Duration = Duration::from_secs(180);
+const GENERAL_TTL: Duration = Duration::from_secs(60);
+
+/// Purpose/protocol of a DNS lookup, selecting a bounded cache TTL.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DnsLookupKind {
+    HttpTracker,
+    UdpTracker,
+    Webseed,
+    #[default]
+    General,
+}
+
+impl DnsLookupKind {
+    pub const fn ttl(self) -> Duration {
+        match self {
+            Self::HttpTracker | Self::UdpTracker | Self::Webseed => TRACKER_WEBSEED_TTL,
+            Self::General => GENERAL_TTL,
+        }
+    }
+}
+
+impl From<ResponseKind> for DnsLookupKind {
+    fn from(kind: ResponseKind) -> Self {
+        match kind {
+            ResponseKind::Announce => Self::HttpTracker,
+            ResponseKind::Webseed => Self::Webseed,
+            ResponseKind::Blocklist | ResponseKind::General => Self::General,
+        }
+    }
+}
 
 /// Maps `::ffff:a.b.c.d` to IPv4 so family and SSRF checks see the real target.
 pub fn canonical(addr: SocketAddr) -> SocketAddr {
@@ -95,9 +126,21 @@ impl DnsSource<'_> {
         ipv6_enabled: bool,
         counters: &mut NetCounters,
     ) -> Result<Vec<SocketAddr>, EngineError> {
+        self.resolve_counted_kind(host, port, ipv6_enabled, DnsLookupKind::General, counters)
+            .await
+    }
+
+    pub async fn resolve_counted_kind(
+        &mut self,
+        host: &str,
+        port: u16,
+        ipv6_enabled: bool,
+        kind: DnsLookupKind,
+        counters: &mut NetCounters,
+    ) -> Result<Vec<SocketAddr>, EngineError> {
         match self {
             Self::Handle(handle) => {
-                resolve_counted(handle, host, port, ipv6_enabled, counters).await
+                resolve_counted_kind(handle, host, port, ipv6_enabled, kind, counters).await
             }
             Self::Pool(pool) => resolve_counting(pool, host, port, ipv6_enabled, counters).await,
         }
@@ -111,11 +154,23 @@ pub async fn resolve_cached(
     port: u16,
     ipv6_enabled: bool,
 ) -> Result<Vec<SocketAddr>, EngineError> {
-    resolve_counted(
+    resolve_cached_kind(handle, host, port, ipv6_enabled, DnsLookupKind::General).await
+}
+
+/// Like `resolve_cached`, using a protocol/purpose-specific bounded TTL.
+pub async fn resolve_cached_kind(
+    handle: &DnsHandle,
+    host: &str,
+    port: u16,
+    ipv6_enabled: bool,
+    kind: DnsLookupKind,
+) -> Result<Vec<SocketAddr>, EngineError> {
+    resolve_counted_kind(
         handle,
         host,
         port,
         ipv6_enabled,
+        kind,
         &mut NetCounters::default(),
     )
     .await
@@ -129,13 +184,39 @@ pub async fn resolve_counted(
     ipv6_enabled: bool,
     counters: &mut NetCounters,
 ) -> Result<Vec<SocketAddr>, EngineError> {
-    let cached = handle.cached(host, port);
-    let hit = cached.is_some();
-    let found = match cached {
-        Some(found) => Ok(found),
-        None => lookup_store(handle, host, port).await,
-    };
-    counters.dns(hit, found.is_ok());
+    resolve_counted_kind(
+        handle,
+        host,
+        port,
+        ipv6_enabled,
+        DnsLookupKind::General,
+        counters,
+    )
+    .await
+}
+
+/// Like `resolve_counted`, applying protocol-aware TTLs and checking the negative DNS cache.
+pub async fn resolve_counted_kind(
+    handle: &DnsHandle,
+    host: &str,
+    port: u16,
+    ipv6_enabled: bool,
+    kind: DnsLookupKind,
+    counters: &mut NetCounters,
+) -> Result<Vec<SocketAddr>, EngineError> {
+    if handle.is_degraded() {
+        counters.set_degraded_window(true);
+    }
+    if let Some(found) = handle.cached(host, port) {
+        counters.dns(true, true);
+        return filter_addresses(found, ipv6_enabled);
+    }
+    if let Some((err_kind, message)) = handle.cached_negative(host, port) {
+        counters.dns_neg_hit();
+        return Err(tag_dns_error(io::Error::new(err_kind, message)).into());
+    }
+    let found = lookup_store(handle, host, port, kind.ttl()).await;
+    counters.dns(false, found.is_ok());
     filter_addresses(found?, ipv6_enabled)
 }
 
@@ -143,6 +224,7 @@ async fn lookup_store(
     handle: &DnsHandle,
     host: &str,
     port: u16,
+    ttl: Duration,
 ) -> Result<Vec<SocketAddr>, EngineError> {
     let name = host.to_owned();
     let reply = crate::spawner::submit_dns(handle, move || {
@@ -150,14 +232,38 @@ async fn lookup_store(
             .to_socket_addrs()
             .map(Iterator::collect::<Vec<_>>)
     })?;
-    let found = reply
-        .await
-        .map_err(|error| io::Error::new(ErrorKind::BrokenPipe, error))?
-        .map_err(tag_dns_error)?;
+    let found = match reply.await {
+        Ok(Ok(addrs)) => addrs,
+        Ok(Err(error)) => {
+            handle.store_negative(
+                host,
+                port,
+                error.kind(),
+                error.to_string(),
+                DNS_NEG_CACHE_TTL,
+            );
+            handle.note_lookup_outcome(false);
+            return Err(tag_dns_error(error).into());
+        }
+        Err(error) => {
+            return Err(io::Error::new(ErrorKind::BrokenPipe, error).into());
+        }
+    };
     if !found.is_empty() {
-        handle.store(host, port, found.clone(), DEFAULT_TTL);
+        handle.store(host, port, found.clone(), ttl);
+        handle.note_lookup_outcome(true);
+        Ok(found)
+    } else {
+        handle.store_negative(
+            host,
+            port,
+            ErrorKind::NotFound,
+            "DNS returned no addresses".to_owned(),
+            DNS_NEG_CACHE_TTL,
+        );
+        handle.note_lookup_outcome(false);
+        Err(io::Error::new(ErrorKind::NotFound, "DNS returned no addresses").into())
     }
-    Ok(found)
 }
 
 /// Pool lookup that counts one resolver miss or error (the pool has no TTL cache).
@@ -257,7 +363,7 @@ mod tests {
         let handle = DnsHandle::new(2, 8);
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let addr = listener.local_addr()?;
-        handle.store("cached.test", addr.port(), vec![addr], DEFAULT_TTL);
+        handle.store("cached.test", addr.port(), vec![addr], GENERAL_TTL);
         let url = AllowedUrl::parse(&format!("http://cached.test:{}/a", addr.port()))?;
         let mut net = NetCounters::default();
 
@@ -293,6 +399,104 @@ mod tests {
         handle.clear();
         assert_eq!(handle.cache_len(), 0);
         assert!(handle.cached("cached.test", addr.port()).is_none());
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn negative_dns_cache_bounds_ttl_evicts_clears_and_tags_degraded() -> TestResult {
+        use std::time::Instant;
+
+        assert_eq!(DnsLookupKind::HttpTracker.ttl(), Duration::from_secs(180));
+        assert_eq!(DnsLookupKind::UdpTracker.ttl(), Duration::from_secs(180));
+        assert_eq!(DnsLookupKind::Webseed.ttl(), Duration::from_secs(180));
+        assert_eq!(DnsLookupKind::General.ttl(), Duration::from_secs(60));
+        assert_eq!(
+            DnsLookupKind::from(ResponseKind::Announce),
+            DnsLookupKind::HttpTracker
+        );
+        assert_eq!(
+            DnsLookupKind::from(ResponseKind::Webseed),
+            DnsLookupKind::Webseed
+        );
+        assert_eq!(
+            DnsLookupKind::from(ResponseKind::General),
+            DnsLookupKind::General
+        );
+
+        let handle = DnsHandle::new(2, 8);
+        let addr: SocketAddr = "192.0.2.5:80".parse()?;
+        handle.store("clamp-low.test", 80, vec![addr], Duration::from_secs(5));
+        assert!(handle.cached_ttl("clamp-low.test", 80).ok_or("ttl")? >= Duration::from_secs(59));
+        handle.store("clamp-high.test", 80, vec![addr], Duration::from_secs(999));
+        assert!(handle.cached_ttl("clamp-high.test", 80).ok_or("ttl")? <= Duration::from_secs(300));
+
+        let mut net = NetCounters::default();
+        let first = resolve_counted_kind(
+            &handle,
+            "broken.invalid",
+            80,
+            false,
+            DnsLookupKind::HttpTracker,
+            &mut net,
+        )
+        .await;
+        assert!(first.is_err());
+        assert_eq!(
+            (net.dns_err, net.dns_neg_hits, net.dns_err_degraded),
+            (1, 0, 0)
+        );
+        assert_eq!(handle.neg_cache_len(), 1);
+
+        // Repeat lookup hits negative cache without invoking resolver or bumping dns_err.
+        let second = resolve_counted_kind(
+            &handle,
+            "broken.invalid",
+            80,
+            false,
+            DnsLookupKind::HttpTracker,
+            &mut net,
+        )
+        .await;
+        assert!(second.is_err());
+        assert_eq!((net.dns_err, net.dns_neg_hits), (1, 1));
+
+        // Clear drops both positive and negative caches and enters a degraded window.
+        handle.clear();
+        assert_eq!((handle.cache_len(), handle.neg_cache_len()), (0, 0));
+        assert!(handle.is_degraded());
+
+        let during_rebind = resolve_counted_kind(
+            &handle,
+            "broken2.invalid",
+            80,
+            false,
+            DnsLookupKind::Webseed,
+            &mut net,
+        )
+        .await;
+        assert!(during_rebind.is_err());
+        assert_eq!((net.dns_err, net.dns_err_degraded), (2, 1));
+
+        // Negative cache expiry and bounded capacity eviction.
+        handle.clear();
+        handle.set_degraded(false);
+        let now = Instant::now();
+        for i in 0..=crate::seams::DNS_NEG_CACHE_ENTRIES {
+            handle.store_negative_at(
+                &format!("neg-{i}.invalid"),
+                80,
+                ErrorKind::NotFound,
+                "nxdomain".to_owned(),
+                DNS_NEG_CACHE_TTL,
+                now,
+            );
+        }
+        assert_eq!(handle.neg_cache_len(), crate::seams::DNS_NEG_CACHE_ENTRIES);
+        assert!(
+            handle
+                .cached_negative_at("neg-1.invalid", 80, now + DNS_NEG_CACHE_TTL)
+                .is_none()
+        );
         Ok(())
     }
 }

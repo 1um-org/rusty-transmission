@@ -168,6 +168,11 @@ impl Krpc {
             queries_by_kind: s.by_kind,
             krpc_errors: s.krpc_errors,
             send_drops: s.send_drops,
+            inbound_queries: self.inbound_queries,
+            inbound_rate_limit_drops: self.rate_limit_drops,
+            outbound_queries: s.sent,
+            outbound_timeouts: s.timeout,
+            outbound_rate_limit_drops: s.outbound_rate_limit_drops,
         }
     }
 }

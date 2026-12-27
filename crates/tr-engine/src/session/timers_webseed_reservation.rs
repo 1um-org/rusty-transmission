@@ -1,14 +1,20 @@
 use std::time::Instant as StdInstant;
 
 use crate::bandwidth::{BandwidthTree, WebseedReservation};
+use crate::error::EngineError;
+use crate::peer::webseed::{WebseedErrorReason, classify_error};
 use crate::session::mediators::WebseedTask;
 
 #[cfg(test)]
 use super::BLOCKS_PER_TASK;
 use super::WebseedState;
 
-enum TaskOutcome {
-    Finished { success: bool, used: Option<u64> },
+enum TaskOutcome<'a> {
+    Finished {
+        error: Option<&'a EngineError>,
+        synthesized_failure: bool,
+        used: Option<u64>,
+    },
     Cancelled,
 }
 
@@ -24,7 +30,32 @@ impl WebseedState {
     ) {
         self.release_task(
             task.task_id,
-            TaskOutcome::Finished { success, used },
+            TaskOutcome::Finished {
+                error: None,
+                synthesized_failure: !success,
+                used,
+            },
+            Some(bandwidth),
+            (now_ms, now),
+        );
+    }
+
+    pub(crate) fn finish_reserved_task_with_error(
+        &mut self,
+        task: &WebseedTask,
+        error: Option<&EngineError>,
+        used: Option<u64>,
+        bandwidth: &mut BandwidthTree,
+        now_ms: i64,
+        now: StdInstant,
+    ) {
+        self.release_task(
+            task.task_id,
+            TaskOutcome::Finished {
+                error,
+                synthesized_failure: false,
+                used,
+            },
             Some(bandwidth),
             (now_ms, now),
         );
@@ -58,13 +89,17 @@ impl WebseedState {
     fn release_task(
         &mut self,
         task_id: u64,
-        outcome: TaskOutcome,
+        outcome: TaskOutcome<'_>,
         bandwidth: Option<&mut BandwidthTree>,
         timing: (i64, StdInstant),
     ) {
-        let (completed, success, used) = match outcome {
-            TaskOutcome::Finished { success, used } => (true, success, used),
-            TaskOutcome::Cancelled => (false, false, Some(0)),
+        let (completed, error, synthesized_failure, used) = match outcome {
+            TaskOutcome::Finished {
+                error,
+                synthesized_failure,
+                used,
+            } => (true, error, synthesized_failure, used),
+            TaskOutcome::Cancelled => (false, None, false, Some(0)),
         };
         let (now_ms, now) = timing;
         let pending = self
@@ -83,15 +118,33 @@ impl WebseedState {
         for block in pending.blocks {
             self.in_flight.remove(&(torrent, block));
         }
+        let mut recorded_reason = None;
         if let Some(entry) = self.entries.get_mut(&torrent)
             && entry.generation == pending.seed_gen
             && let Some(seed) = entry.seeds.get_mut(pending.url_idx)
         {
             if completed {
-                seed.1.finish(pending.ticket, success, now);
+                if let Some(err) = error {
+                    let (_, reason) = seed.1.finish_with_error(pending.ticket, Some(err), now);
+                    recorded_reason = reason.or_else(|| Some(classify_error(err).0));
+                } else {
+                    seed.1.finish(pending.ticket, !synthesized_failure, now);
+                    if synthesized_failure {
+                        recorded_reason = Some(WebseedErrorReason::Other);
+                    }
+                }
             } else {
                 seed.1.cancel(pending.ticket);
             }
+        } else if completed {
+            if let Some(err) = error {
+                recorded_reason = Some(classify_error(err).0);
+            } else if synthesized_failure {
+                recorded_reason = Some(WebseedErrorReason::Other);
+            }
+        }
+        if let Some(reason) = recorded_reason {
+            self.record_error(reason);
         }
         if let (Some(reservation), Some(bandwidth)) = (pending.reservation, bandwidth) {
             let charged = used.unwrap_or(reservation.bytes());
@@ -255,9 +308,10 @@ mod tests {
         );
         assert!(entry.is_some());
         let Some(entry) = entry else { return };
-        let torrents = BTreeMap::from([(id, entry)]);
+        let mut torrents = BTreeMap::from([(id, entry)]);
         let mut candidates = BTreeSet::new();
         let mut ws = WebseedState::default();
+        let mut bw = BandwidthTree::default();
         ws.refresh(&torrents, &mut candidates);
         let now = StdInstant::now();
         for chunk in 0u32..8 {
@@ -268,6 +322,12 @@ mod tests {
                 assert_eq!(task.blocks.first().map(|(b, _)| *b), Some(chunk * 32));
                 assert_eq!(task.blocks.last().map(|(b, _)| *b), Some(chunk * 32 + 31));
                 assert!(task.blocks.iter().all(|(_, req)| req.piece == 0));
+                if let Some(e) = torrents.get_mut(&id) {
+                    for &(b, _) in &task.blocks {
+                        e.torrent.completed_blocks.set(b as usize, true);
+                    }
+                }
+                ws.finish_reserved_task(&task, true, Some(0), &mut bw, 1_000, now);
             }
             let expected = if chunk < 7 { 0 } else { 1 };
             assert_eq!(ws.piece_cursor.get(&id).copied(), Some(expected));
@@ -281,5 +341,64 @@ mod tests {
                 Some((256, 1))
             );
         }
+    }
+
+    #[test]
+    fn active_tasks_are_bounded_per_torrent_and_globally_and_drain_errors() {
+        let urls = (0..10)
+            .map(|i| format!("http://127.0.0.1:1/s{i}"))
+            .collect::<Vec<_>>();
+        let (id1, id2, id3) = (TorrentId(1), TorrentId(2), TorrentId(3));
+        let entries = [id1, id2, id3]
+            .into_iter()
+            .filter_map(|id| make_entry(id, 4 * 1024 * 1024, urls.clone()).map(|e| (id, e)))
+            .collect::<BTreeMap<_, _>>();
+        assert_eq!(entries.len(), 3);
+        let mut candidates = BTreeSet::new();
+        let mut ws = WebseedState::default();
+        let mut bw = BandwidthTree::default();
+        ws.refresh(&entries, &mut candidates);
+        let now = StdInstant::now();
+
+        // Each torrent is capped at MAX_TORRENT_ACTIVE_TASKS (4) even with 10 webseeds.
+        let mut t1_tasks = Vec::new();
+        for _ in 0..4 {
+            let task = ws.next_task(&entries, &BTreeSet::from([id1]), |_| true, now);
+            assert!(task.is_some());
+            if let Some(t) = task {
+                t1_tasks.push(t);
+            }
+        }
+        assert!(
+            ws.next_task(&entries, &BTreeSet::from([id1]), |_| true, now)
+                .is_none()
+        );
+
+        // Global bound MAX_ACTIVE_TASKS (8) stops across all torrents.
+        let mut t2_tasks = Vec::new();
+        for _ in 0..4 {
+            let task = ws.next_task(&entries, &BTreeSet::from([id2]), |_| true, now);
+            assert!(task.is_some());
+            if let Some(t) = task {
+                t2_tasks.push(t);
+            }
+        }
+        assert!(
+            ws.next_task(&entries, &BTreeSet::from([id3]), |_| true, now)
+                .is_none()
+        );
+
+        // Finishing one task frees room and records its classified error delta.
+        let timeout_err: crate::error::EngineError =
+            std::io::Error::new(std::io::ErrorKind::TimedOut, "timed out").into();
+        if let Some(first) = t1_tasks.first() {
+            ws.finish_reserved_task_with_error(first, Some(&timeout_err), Some(0), &mut bw, 0, now);
+        }
+        assert_eq!(ws.take_error_deltas(), [0, 1, 0, 0, 0]);
+        assert_eq!(ws.take_error_deltas(), [0; 5]);
+        assert!(
+            ws.next_task(&entries, &BTreeSet::from([id3]), |_| true, now)
+                .is_some()
+        );
     }
 }

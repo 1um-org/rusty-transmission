@@ -292,5 +292,85 @@ async fn webseed_batch_uses_the_shared_dns_cache_and_rechecks_ssrf_on_hits() -> 
     Ok(())
 }
 
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn degraded_window_tags_tracker_and_dns_errors_until_cleared() -> R {
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "degraded-tag")?;
+    let due = due_announce(&mut actor)?;
+    let mut job = TrackerJob::Announce(due, Dispatched::pending());
+    job.mark_sent();
+    let timeout = std::io::Error::new(std::io::ErrorKind::TimedOut, "timeout");
+    actor.apply_http_result(Operation::Tracker(job), Err(timeout.into()));
+    assert_eq!(
+        actor
+            .network
+            .discovery
+            .announcer
+            .net_counters()
+            .tracker_err_degraded,
+        0
+    );
+
+    // Explicit degraded window tags tracker failures and DNS failures, while Closed aborts stay untagged.
+    actor.set_degraded_window(true);
+    let due = due_announce(&mut actor)?;
+    let mut job = TrackerJob::Announce(due, Dispatched::pending());
+    job.mark_sent();
+    let closed = crate::session::EngineHandleError::Closed.into();
+    actor.apply_http_result(Operation::Tracker(job), Err(closed));
+    assert_eq!(
+        actor
+            .network
+            .discovery
+            .announcer
+            .net_counters()
+            .tracker_err_degraded,
+        0
+    );
+
+    let due = due_announce(&mut actor)?;
+    let mut job = TrackerJob::Announce(due, Dispatched::pending());
+    job.mark_sent();
+    let timeout = std::io::Error::new(std::io::ErrorKind::TimedOut, "timeout");
+    actor.apply_http_result(Operation::Tracker(job), Err(timeout.into()));
+    assert_eq!(
+        actor
+            .network
+            .discovery
+            .announcer
+            .net_counters()
+            .tracker_err_degraded,
+        1
+    );
+
+    let mut dns_net = crate::net::telemetry::NetCounters::default();
+    let res = crate::net::dns::resolve_counted(
+        &actor.network.dns,
+        "degraded.invalid",
+        80,
+        false,
+        &mut dns_net,
+    )
+    .await;
+    assert!(res.is_err());
+    assert_eq!((dns_net.dns_err, dns_net.dns_err_degraded), (1, 1));
+
+    actor.set_degraded_window(false);
+    let due = due_announce(&mut actor)?;
+    let mut job = TrackerJob::Announce(due, Dispatched::pending());
+    job.mark_sent();
+    let timeout = std::io::Error::new(std::io::ErrorKind::TimedOut, "timeout");
+    actor.apply_http_result(Operation::Tracker(job), Err(timeout.into()));
+    assert_eq!(
+        actor
+            .network
+            .discovery
+            .announcer
+            .net_counters()
+            .tracker_err_degraded,
+        1
+    );
+    Ok(())
+}
+
 #[path = "actor_fetch_payload_tests.rs"]
 mod payload;

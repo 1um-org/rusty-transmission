@@ -25,6 +25,17 @@ impl Announcer {
         now: i64,
         rng: &mut RngMode,
     ) -> usize {
+        self.finish_scrape_with_cause(request, result, now, rng, None)
+    }
+
+    pub fn finish_scrape_with_cause(
+        &mut self,
+        request: &DueScrape,
+        result: Result<ScrapeUpdate, TrackerFailure<'_>>,
+        now: i64,
+        rng: &mut RngMode,
+        cause: Option<&str>,
+    ) -> usize {
         let now = self.mono(now);
         let mut matched = 0;
         for key in &request.tiers {
@@ -57,8 +68,10 @@ impl Announcer {
         if matched != 0
             && let Err(failure) = result
         {
-            let label = request.log_name();
-            log::debug!("Tracker scrape failed at {label}");
+            let reason = cause.unwrap_or(failure.message);
+            if let Some(msg) = self.record_tracker_warn(&request.url, "scrape", reason, now) {
+                log::warn!("{msg}");
+            }
             if failure.scrape_too_long() {
                 let limit = self
                     .scrape_limits

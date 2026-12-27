@@ -5,7 +5,7 @@ use tr_codec::{BoundedBody, CodecError};
 /// What a response is for; each kind has its own body cap.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ResponseKind {
-    /// 16 KiB piece blocks plus framing.
+    /// Coalesced piece blocks (up to 1 MiB) plus framing.
     Webseed,
     /// Tracker announce and scrape replies.
     Announce,
@@ -19,7 +19,7 @@ pub enum ResponseKind {
 impl ResponseKind {
     pub const fn cap(self) -> usize {
         match self {
-            Self::Webseed => 256 * 1024,
+            Self::Webseed => 1024 * 1024,
             Self::Announce => 4 * 1024 * 1024,
             Self::Blocklist => BoundedBody::MAX_BLOCKLIST_BODY,
             Self::General => BoundedBody::MAX_HTTP_BODY,
@@ -38,7 +38,7 @@ mod tests {
 
     #[test]
     fn caps_per_kind() {
-        assert_eq!(ResponseKind::Webseed.cap(), 256 << 10);
+        assert_eq!(ResponseKind::Webseed.cap(), 1 << 20);
         assert_eq!(ResponseKind::Announce.cap(), 4 << 20);
         assert_eq!(ResponseKind::Blocklist.cap(), 256 << 20);
         assert_eq!(ResponseKind::default().cap(), 64 << 20);

@@ -43,6 +43,9 @@ impl BlockCache {
     pub fn cached_blocks(&self) -> usize {
         self.blocks.len()
     }
+    pub fn is_empty(&self) -> bool {
+        self.blocks.is_empty()
+    }
     /// Changes the ceiling without flushing; the next trim pass evicts any excess.
     pub fn set_max_bytes(&mut self, max_bytes: usize) {
         self.max_blocks = max_bytes / BLOCK_SIZE;

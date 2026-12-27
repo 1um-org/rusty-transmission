@@ -238,29 +238,37 @@ async fn run_webseed_batch_inner(
         now_unix,
     };
     let mut idle = KeepAlive::default();
-    let mut out = Vec::new();
-    for &(idx, req) in &task.blocks {
-        let lazy = lazy_tls.as_mut().map(|(env, slot)| (&**env, &mut **slot));
-        let spans = (task.file_spans.as_slice(), task.multi_file);
-        let data = match fetcher
-            .fetch_block_spans_keepalive(&mut idle, task.geometry, spans, req, lazy, charged_bytes)
-            .await
-        {
-            Ok(data) => data,
-            Err(error) => {
-                net.merge(&idle.take_telemetry());
-                return Err(WebseedBatchError {
-                    error,
-                    transferred: *charged_bytes,
-                });
-            }
-        };
+    let lazy = lazy_tls.as_mut().map(|(env, slot)| (&**env, &mut **slot));
+    let spans = (task.file_spans.as_slice(), task.multi_file);
+    let blocks = match fetcher
+        .fetch_blocks_coalesced_keepalive(
+            &mut idle,
+            task.geometry,
+            spans,
+            &task.blocks,
+            lazy,
+            charged_bytes,
+        )
+        .await
+    {
+        Ok(blocks) => blocks,
+        Err(error) => {
+            net.merge(&idle.take_telemetry());
+            return Err(WebseedBatchError {
+                error,
+                transferred: *charged_bytes,
+            });
+        }
+    };
+    // Only ranges that passed every check keep their charge, so here the charge is payload.
+    net.webseed_payload_bytes = *charged_bytes;
+    let mut out =
+        Vec::with_capacity(blocks.len() * 8 + usize::try_from(*charged_bytes).unwrap_or(0));
+    for (idx, data) in blocks {
         let len = u32::try_from(data.len()).map_err(|_| WebseedBatchError {
             error: invalid_ws("webseed block too large"),
             transferred: *charged_bytes,
         })?;
-        // Only a range that passed every check keeps its charge, so here the charge is payload.
-        net.webseed_payload_bytes = *charged_bytes;
         out.extend_from_slice(&idx.to_le_bytes());
         out.extend_from_slice(&len.to_le_bytes());
         out.extend_from_slice(&data);

@@ -156,7 +156,7 @@ mod tests {
         Ok(())
     }
 
-    async fn serve_range(s: &mut BufReader<TcpStream>, close: bool) -> io::Result<()> {
+    async fn serve_range(s: &mut BufReader<TcpStream>, close: bool) -> io::Result<String> {
         let mut req = String::new();
         loop {
             let n = req.len();
@@ -201,7 +201,8 @@ mod tests {
              Content-Length: {len}\r\n{conn}\r\n"
         );
         s.get_mut().write_all(head.as_bytes()).await?;
-        s.get_mut().write_all(&vec![byte; len]).await
+        s.get_mut().write_all(&vec![byte; len]).await?;
+        Ok(format!("{first} {range}"))
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -259,10 +260,9 @@ mod tests {
         };
         let server = async {
             let mut s = BufReader::new(listener.accept().await?.0);
-            for i in 0..33usize {
-                serve_range(&mut s, i == 32).await?;
-            }
-            Ok::<_, io::Error>(())
+            let r1 = serve_range(&mut s, false).await?;
+            let r2 = serve_range(&mut s, true).await?;
+            Ok::<_, io::Error>((r1, r2))
         };
         let (mut dns, mut charged) = (DnsProcPool::new(2), 0);
         let run = run_webseed_batch(&client, &mut dns, &task, &[], p, 1, &mut charged);
@@ -270,7 +270,9 @@ mod tests {
             tokio::time::timeout(Duration::from_secs(5), async { tokio::join!(run, server) })
                 .await?;
         let (raw, total) = batch.map_err(|e| e.error)?;
-        srv?;
+        let (r1, r2) = srv?;
+        assert!(r1.starts_with("GET /ws/f000.bin ") && r1.ends_with(" 0-24575"));
+        assert!(r2.starts_with("GET /ws/f001.bin ") && r2.ends_with(" 0-499711"));
         assert_eq!((charged, total), (524_288, 524_288));
         let blocks = decode_webseed_batch(&raw)?;
         assert_eq!(blocks.len(), 32);

@@ -52,6 +52,11 @@ impl Operation {
                     // Only close cancels a request; `prepare_stopped` then releases the tier.
                     return;
                 }
+                if actor.is_degraded_window() {
+                    let net = actor.network.discovery.announcer.net_counters();
+                    net.set_degraded_window(true);
+                    net.tracker_err();
+                }
                 let status = actor_fetch_job::status_code(&error);
                 return actor.tracker_failed_http(job, &error, status);
             }
@@ -73,6 +78,30 @@ impl Operation {
 }
 
 impl SessionActor {
+    pub(in crate::session::actor) fn is_degraded_window(&mut self) -> bool {
+        let now = tokio::time::Instant::now();
+        self.network.dns.is_degraded()
+            || self.network.http_in_flight.idle.is_degraded(now)
+            || self
+                .network
+                .discovery
+                .announcer
+                .net_counters()
+                .degraded_window
+    }
+
+    #[cfg(test)]
+    pub(in crate::session::actor) fn set_degraded_window(&mut self, degraded: bool) {
+        let now = tokio::time::Instant::now();
+        self.network.dns.set_degraded(degraded);
+        self.network.http_in_flight.idle.set_degraded(degraded, now);
+        self.network
+            .discovery
+            .announcer
+            .net_counters()
+            .set_degraded_window(degraded);
+    }
+
     pub(super) fn add_from_url(
         &mut self,
         request: AddRequest,

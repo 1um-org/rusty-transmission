@@ -35,13 +35,27 @@ impl SessionActor {
                 .discovery
                 .udp_tracker
                 .arm_fallback(endpoint, request.clone(), fallback);
-            match self.network.discovery.udp_tracker.begin(
+            let before = self.network.discovery.udp_tracker.udp_connect_coalesced();
+            let res = self.network.discovery.udp_tracker.begin(
                 &self.network.udp.tx,
                 &mut self.inbox.seams.rng,
                 endpoint,
                 request.clone(),
                 options,
-            ) {
+            );
+            let coalesced = self
+                .network
+                .discovery
+                .udp_tracker
+                .udp_connect_coalesced()
+                .saturating_sub(before);
+            if coalesced > 0 {
+                self.network
+                    .discovery
+                    .announcer
+                    .note_udp_connect_coalesced(coalesced);
+            }
+            match res {
                 Ok(id) => return Ok(id),
                 Err(error) if matches!(&error, EngineError::Io(io) if io.kind() == ErrorKind::WouldBlock) =>
                 {
@@ -92,8 +106,8 @@ impl SessionActor {
         status: Option<http::StatusCode>,
     ) {
         let cause = actor_view_tracker_cause::http_cause(error, status);
-        log::warn!("Tracker request failed: {cause}");
-        self.tracker_failed_kind(job, TrackerErrorKind::http(error, status));
+        let kind = TrackerErrorKind::http(error, status);
+        self.tracker_failed_with_cause(job, kind, kind.outcome_reason(), Some(&cause));
     }
 
     pub(in crate::session::actor) fn tracker_preflight_error(
@@ -101,7 +115,7 @@ impl SessionActor {
         job: TrackerJob,
         error: EngineError,
     ) {
-        use crate::discovery::tracker_udp::DatagramSendError;
+        use crate::discovery::tracker_udp::{DatagramSendError, EndpointCooldownError};
         match error {
             EngineError::PrivacyBlocked(_) => self.tracker_failed_privacy(job),
             EngineError::Io(e)
@@ -109,6 +123,12 @@ impl SessionActor {
                     .is_some_and(|cause| cause.is::<DatagramSendError>()) =>
             {
                 self.tracker_failed_kind(job, TrackerErrorKind::UdpSend)
+            }
+            EngineError::Io(e)
+                if e.get_ref()
+                    .is_some_and(|cause| cause.is::<EndpointCooldownError>()) =>
+            {
+                self.tracker_failed_kind(job, TrackerErrorKind::TimedOut)
             }
             _ => self.tracker_failed(job),
         }
@@ -138,8 +158,12 @@ impl SessionActor {
     /// Fails a request whose HTTP 200 body could not be parsed.
     fn tracker_unparsed(&mut self, job: TrackerJob, error: &CodecError, body: &[u8]) {
         let cause = actor_view_tracker_cause::body_cause(error, body);
-        log::warn!("Tracker request failed: {cause}");
-        self.tracker_failed_kind(job, TrackerErrorKind::InvalidResponse);
+        self.tracker_failed_with_cause(
+            job,
+            TrackerErrorKind::InvalidResponse,
+            TrackerOutcomeReason::Malformed,
+            Some(&cause),
+        );
     }
 
     fn tracker_rejected(&mut self, job: TrackerJob, message: Option<&str>) {
@@ -157,6 +181,16 @@ impl SessionActor {
         kind: TrackerErrorKind,
         reason: TrackerOutcomeReason,
     ) {
+        self.tracker_failed_with_cause(job, kind, reason, None);
+    }
+
+    fn tracker_failed_with_cause(
+        &mut self,
+        job: TrackerJob,
+        kind: TrackerErrorKind,
+        reason: TrackerOutcomeReason,
+        cause: Option<&str>,
+    ) {
         let failure = TrackerFailure {
             message: kind.as_str(),
             retry_after: 0,
@@ -167,11 +201,11 @@ impl SessionActor {
         match job {
             TrackerJob::Announce(job, started) => {
                 announcer.note_announce_outcome(&job, reason, started.latency_ms());
-                announcer.finish_announce(&job, Err(failure), now, rng);
+                announcer.finish_announce_with_cause(&job, Err(failure), now, rng, cause);
             }
             TrackerJob::Scrape(job, started) => {
                 announcer.note_scrape_outcome(&job, reason, started.latency_ms());
-                announcer.finish_scrape(&job, Err(failure), now, rng);
+                announcer.finish_scrape_with_cause(&job, Err(failure), now, rng, cause);
             }
         }
     }

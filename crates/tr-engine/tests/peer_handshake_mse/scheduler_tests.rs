@@ -11,7 +11,7 @@ use tr_codec::metainfo::TorrentFile;
 use tr_engine::net::http_client::HttpClient;
 use tr_engine::net::ssrf::SsrfPolicy;
 use tr_engine::peer::choke::{ChokePeerInput, ChokeScheduler, RechokeConfig};
-use tr_engine::peer::webseed::{IDLE_INTERVAL, MAX_CONNECTIONS, TIMEOUT as WEB_TIMEOUT};
+use tr_engine::peer::webseed::{IDLE_INTERVAL, MAX_CONNECTIONS};
 use tr_engine::peer::{
     BlockRequest, HttpWebseedFetch, PeerConnectionId, Webseed, WebseedKind, WebseedRequest,
 };
@@ -213,7 +213,7 @@ fn webseed_scheduler_limits_parallel_jobs_and_retries_after_cooldown() -> TestRe
     let tickets: Vec<_> = (0..MAX_CONNECTIONS)
         .filter_map(|_| seed.try_start(start))
         .collect();
-    assert_eq!(tickets.len(), 4);
+    assert_eq!(tickets.len(), MAX_CONNECTIONS);
     assert!(seed.try_start(start).is_none());
     assert!(seed.idle_due(start));
     assert!(!seed.idle_due(start + IDLE_INTERVAL - Duration::from_millis(1)));
@@ -223,15 +223,15 @@ fn webseed_scheduler_limits_parallel_jobs_and_retries_after_cooldown() -> TestRe
         assert!(!seed.finish(ticket, true, start));
     }
     assert!(
-        seed.try_start(start + WEB_TIMEOUT - Duration::from_millis(1))
+        seed.try_start(start + Duration::from_secs(30) - Duration::from_millis(1))
             .is_none()
     );
-    let retry = start + WEB_TIMEOUT;
+    let retry = start + Duration::from_secs(30);
     let ticket = seed
         .try_start(retry)
         .ok_or_else(|| io::Error::other("missing retry slot"))?;
     assert!(seed.try_start(retry).is_none());
     assert!(seed.finish(ticket, true, retry));
-    assert_eq!(seed.available(retry), 4);
+    assert_eq!(seed.available(retry), MAX_CONNECTIONS);
     Ok(())
 }

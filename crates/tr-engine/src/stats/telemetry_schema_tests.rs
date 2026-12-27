@@ -8,7 +8,7 @@ use super::*;
 use crate::stats::telemetry::TELEMETRY_SCHEMA_VERSION;
 
 /// Digest of the v2 field names and array lengths.
-const V2_DIGEST: u64 = 17_268_238_425_435_513_426;
+const V2_DIGEST: u64 = 11_698_835_142_089_676_754;
 
 /// The v1 layout: a section, then its fields; `name:n` is an array of `n`.
 #[rustfmt::skip]

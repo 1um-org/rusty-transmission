@@ -148,20 +148,67 @@ async fn telemetry_json_command_drains_all_six_engine_sections() -> R {
     ann.queue_event(hash, AnnounceEvent::Started, now);
     let due = ann.tick(now).announces.pop().ok_or("due announce")?;
     ann.note_announce(&due, true, 12);
+    ann.note_udp_connect_coalesced(3);
     ann.note_http(
         true,
         &Err(crate::net::telemetry::SsrfBlockReason::PrivateAddress.into_error()),
     );
     ann.note_webseed_backoff();
+    actor
+        .work
+        .webseeds
+        .record_error(crate::peer::webseed::WebseedErrorReason::Timeout);
     let mut net = NetCounters::default();
+    net.set_degraded_window(true);
     net.dns(true, true);
+    net.dns_neg_hit();
+    net.dns(false, false);
+    net.tracker_err();
     net.pool(true);
+    net.pool_for(true, true);
+    net.pool_for(true, false);
+    net.pool_retry_ok();
+    net.pool_idle_age(Duration::from_millis(20_000));
     net.proxy(true);
     net.vpn_rollback();
     net.vpn_setting_watch(&EngineError::PrivacyBlocked("setting is locked".into()));
     actor.network.discovery.announcer.net_counters().merge(&net);
     actor.inbox.state.blocklist.note_hit();
     actor.inbox.state.blocklist.note_reload(true);
+    let mut meta = crate::session::on_peer::PeerBook::sample_meta(9, false);
+    meta.piece_count = 2;
+    meta.pieces = vec![[9; 20]; 2];
+    meta.total_size = 32_768;
+    if let Some(f) = meta.files.first_mut() {
+        f.length = 32_768;
+        f.end_piece = 2;
+    }
+    let tor_h = meta.info_hash.ok_or("hash")?;
+    let dl = _tmp.0.join("downloads").to_string_lossy().into_owned();
+    let tid = actor
+        .inbox
+        .state
+        .torrents
+        .add(crate::session::on_peer::PeerBook::add_params(
+            tor_h,
+            Some(meta),
+            &dl,
+            now,
+        ))?;
+    if let Some(entry) = actor.inbox.state.torrents.torrents.get_mut(&tid) {
+        entry.torrent.completed_blocks.set(0, true);
+    }
+    actor.fold_dht_detail(
+        Some(crate::discovery::dht::DhtTelemetryDetail {
+            inbound_queries: 7,
+            inbound_rate_limit_drops: 2,
+            outbound_queries: 11,
+            outbound_timeouts: 3,
+            outbound_rate_limit_drops: 4,
+            ..Default::default()
+        }),
+        false,
+    );
     let (tx, rx) = tokio::sync::oneshot::channel();
     actor
         .on_command(EngineCommand::TelemetryJson(Box::default(), tx))
@@ -192,16 +239,37 @@ async fn telemetry_json_command_drains_all_six_engine_sections() -> R {
     assert_eq!(u("/swarm/speed_down_peak_bps"), Some(2048));
     assert_eq!(u("/swarm/speed_up_peak_bps"), Some(1024));
     assert_eq!(u("/discovery/tracker_http_ok"), Some(1));
+    assert_eq!(u("/discovery/tracker_udp_connect_coalesced"), Some(3));
+    assert_eq!(u("/discovery/tracker_latency_ok_ms_buckets/2"), Some(1));
+    assert_eq!(u("/discovery/dht_inbound_queries"), Some(7));
+    assert_eq!(u("/discovery/dht_inbound_rate_limit_drops"), Some(2));
+    assert_eq!(u("/discovery/dht_outbound_queries"), Some(11));
+    assert_eq!(u("/discovery/dht_outbound_timeouts"), Some(3));
+    assert_eq!(u("/discovery/dht_outbound_rate_limit_drops"), Some(4));
+    assert_eq!(u("/discovery/webseed_errors_by_reason/1"), Some(1));
     assert_eq!(u("/discovery/webseed_err"), Some(1));
     assert_eq!(u("/discovery/webseed_backoffs"), Some(1));
     assert_eq!(u("/discovery/blocklist_hits"), Some(1));
     assert_eq!(u("/discovery/blocklist_reload_ok"), Some(1));
     assert_eq!(u("/network_privacy/dns_hits"), Some(1));
-    assert_eq!(u("/network_privacy/http_pool_hits"), Some(1));
+    assert_eq!(u("/network_privacy/dns_neg_hits"), Some(1));
+    assert_eq!(u("/network_privacy/dns_err_degraded"), Some(1));
+    assert_eq!(u("/network_privacy/tracker_err_degraded"), Some(1));
+    assert_eq!(u("/network_privacy/http_pool_hits"), Some(2));
+    assert_eq!(u("/network_privacy/http_pool_misses"), Some(1));
+    assert_eq!(u("/network_privacy/http_pool_retry_ok"), Some(1));
+    assert_eq!(u("/network_privacy/http_pool_https_hits"), Some(1));
+    assert_eq!(u("/network_privacy/http_pool_https_misses"), Some(1));
+    assert_eq!(
+        u("/network_privacy/http_pool_idle_age_ms_buckets/3"),
+        Some(1)
+    );
     assert_eq!(u("/network_privacy/proxy_connect_ok"), Some(1));
     assert_eq!(u("/network_privacy/vpn_strict_rebind_rollbacks"), Some(1));
     assert_eq!(u("/network_privacy/vpn_strict_setting_locks"), Some(1));
     assert_eq!(u("/network_privacy/ssrf_blocks_by_reason/5"), Some(1));
+    assert!(u("/process/mem_metainfo_bytes").is_some_and(|n| n > 0));
+    assert!(u("/process/mem_torrent_buffers_bytes").is_some_and(|n| n > 0));
     Ok(())
 }
 

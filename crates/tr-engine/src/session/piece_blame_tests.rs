@@ -74,7 +74,10 @@ async fn good_refetch_pauses_the_webseed_whose_block_differed() -> TestResult {
     attempt(&mut actor, id, [B, B], true, [1, 2])?;
     assert_eq!(piece_strikes(&mut actor), 0);
     assert!(next_task(&mut actor, Instant::now()).is_none());
-    let later = Instant::now() + Duration::from_secs(5);
+    // Bad data is severe: the third backoff step, not the first.
+    let early = Instant::now() + Duration::from_secs(5);
+    assert!(next_task(&mut actor, early).is_none());
+    let later = Instant::now() + Duration::from_secs(120);
     assert!(next_task(&mut actor, later).is_some());
     Ok(())
 }

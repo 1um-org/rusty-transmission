@@ -25,7 +25,9 @@ const REQUIRED_PTRS: &[&str] = &[
     "/process/rss_file_kib_now", "/process/vm_hwm_kib", "/process/vm_swap_kib_now",
     "/process/ctxt_switches_voluntary", "/process/ctxt_switches_nonvoluntary",
     "/process/io_read_bytes", "/process/io_write_bytes", "/process/logical_disk_read_bytes",
-    "/process/logical_disk_write_bytes", "/reactor_disk/reactor_busy_ms",
+    "/process/logical_disk_write_bytes", "/process/vm_data_kib_now", "/process/vm_size_kib_now",
+    "/process/mem_metainfo_bytes", "/process/mem_torrent_buffers_bytes",
+    "/reactor_disk/reactor_busy_ms",
     "/reactor_disk/block_cache_bytes_now", "/reactor_disk/block_cache_bytes_peak",
     "/reactor_disk/block_cache_hits", "/reactor_disk/block_cache_misses",
     "/reactor_disk/block_cache_evictions", "/reactor_disk/block_pool_spare_bytes",
@@ -43,7 +45,13 @@ const REQUIRED_PTRS: &[&str] = &[
     "/swarm/block_requests_sent", "/swarm/block_requests_cancelled",
     "/swarm/block_requests_timed_out", "/swarm/peer_snubs", "/discovery/dht_effective_running",
     "/discovery/dht_stored_peers", "/discovery/dht_krpc_errors", "/discovery/dht_send_drops",
-    "/discovery/blocklist_reload_err", "/network_privacy/vpn_strict_setting_locks",
+    "/discovery/blocklist_reload_err", "/discovery/tracker_udp_connect_coalesced",
+    "/discovery/dht_inbound_queries", "/discovery/dht_inbound_rate_limit_drops",
+    "/discovery/dht_outbound_queries", "/discovery/dht_outbound_timeouts",
+    "/discovery/dht_outbound_rate_limit_drops", "/network_privacy/vpn_strict_setting_locks",
+    "/network_privacy/dns_neg_hits", "/network_privacy/dns_err_degraded",
+    "/network_privacy/tracker_err_degraded", "/network_privacy/http_pool_retry_ok",
+    "/network_privacy/http_pool_https_hits", "/network_privacy/http_pool_https_misses",
     "/rpc/rpc_healthcheck_probes",
 ];
 
@@ -101,6 +109,10 @@ fn valid_json_with_all_sections_keys_and_array_lengths() -> TestResult {
             ("/discovery/tracker_outcomes_by_reason", 12),
             ("/discovery/tracker_udp_outcomes_by_reason", 12),
             ("/discovery/tracker_udp_timeouts_by_phase", 3),
+            ("/discovery/webseed_errors_by_reason", 5),
+            ("/discovery/tracker_latency_ok_ms_buckets", 6),
+            ("/discovery/tracker_latency_timeout_ms_buckets", 6),
+            ("/network_privacy/http_pool_idle_age_ms_buckets", 6),
             ("/reactor_disk/slow_handlers_by_kind", 10),
             ("/swarm/strikes_by_reason", 3),
             ("/swarm/corrupt_bytes_by_source", 3),
@@ -150,6 +162,26 @@ fn additive_fields_serialize_nonzero_values() -> TestResult {
     t.reactor_disk.handler_wall_max_ms = 19;
     t.reactor_disk.disk_worker_failures = 20;
     t.discovery.tracker_latency_gt500_buckets = [10, 20, 30, 40];
+    t.process.vm_data_kib_now = 21;
+    t.process.vm_size_kib_now = 22;
+    t.process.mem_metainfo_bytes = 23;
+    t.process.mem_torrent_buffers_bytes = 24;
+    t.discovery.tracker_udp_connect_coalesced = 25;
+    t.discovery.dht_inbound_queries = 26;
+    t.discovery.dht_inbound_rate_limit_drops = 27;
+    t.discovery.dht_outbound_queries = 28;
+    t.discovery.dht_outbound_timeouts = 29;
+    t.discovery.dht_outbound_rate_limit_drops = 30;
+    t.discovery.webseed_errors_by_reason = [1, 2, 3, 4, 5];
+    t.discovery.tracker_latency_ok_ms_buckets = [2, 4, 6, 8, 10, 12];
+    t.discovery.tracker_latency_timeout_ms_buckets = [3, 6, 9, 12, 15, 18];
+    t.network_privacy.dns_neg_hits = 31;
+    t.network_privacy.dns_err_degraded = 32;
+    t.network_privacy.tracker_err_degraded = 33;
+    t.network_privacy.http_pool_retry_ok = 34;
+    t.network_privacy.http_pool_https_hits = 35;
+    t.network_privacy.http_pool_https_misses = 36;
+    t.network_privacy.http_pool_idle_age_ms_buckets = [5, 10, 15, 20, 25, 30];
     let rpc = RpcTelemetrySnapshot {
         rpc_healthcheck_probes: 15,
         ..RpcTelemetrySnapshot::default()
@@ -181,6 +213,22 @@ fn additive_fields_serialize_nonzero_values() -> TestResult {
         ("/transport/utp_mtu_probe_failures", 18),
         ("/reactor_disk/handler_wall_max_ms", 19),
         ("/reactor_disk/disk_worker_failures", 20),
+        ("/process/vm_data_kib_now", 21),
+        ("/process/vm_size_kib_now", 22),
+        ("/process/mem_metainfo_bytes", 23),
+        ("/process/mem_torrent_buffers_bytes", 24),
+        ("/discovery/tracker_udp_connect_coalesced", 25),
+        ("/discovery/dht_inbound_queries", 26),
+        ("/discovery/dht_inbound_rate_limit_drops", 27),
+        ("/discovery/dht_outbound_queries", 28),
+        ("/discovery/dht_outbound_timeouts", 29),
+        ("/discovery/dht_outbound_rate_limit_drops", 30),
+        ("/network_privacy/dns_neg_hits", 31),
+        ("/network_privacy/dns_err_degraded", 32),
+        ("/network_privacy/tracker_err_degraded", 33),
+        ("/network_privacy/http_pool_retry_ok", 34),
+        ("/network_privacy/http_pool_https_hits", 35),
+        ("/network_privacy/http_pool_https_misses", 36),
     ] {
         assert_eq!(v.pointer(ptr).and_then(Value::as_u64), Some(want), "{ptr}");
     }
@@ -198,6 +246,26 @@ fn additive_fields_serialize_nonzero_values() -> TestResult {
         v.pointer("/discovery/tracker_latency_gt500_buckets/3")
             .and_then(Value::as_u64),
         Some(40)
+    );
+    assert_eq!(
+        v.pointer("/discovery/webseed_errors_by_reason/4")
+            .and_then(Value::as_u64),
+        Some(5)
+    );
+    assert_eq!(
+        v.pointer("/discovery/tracker_latency_ok_ms_buckets/5")
+            .and_then(Value::as_u64),
+        Some(12)
+    );
+    assert_eq!(
+        v.pointer("/discovery/tracker_latency_timeout_ms_buckets/5")
+            .and_then(Value::as_u64),
+        Some(18)
+    );
+    assert_eq!(
+        v.pointer("/network_privacy/http_pool_idle_age_ms_buckets/5")
+            .and_then(Value::as_u64),
+        Some(30)
     );
     Ok(())
 }

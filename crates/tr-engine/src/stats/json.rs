@@ -163,7 +163,8 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
             task_ctxt_switches_voluntary, task_ctxt_switches_nonvoluntary, io_read_bytes, io_write_bytes, logical_disk_read_bytes,
             logical_disk_write_bytes, fds_now, fds_peak, fds_limit_soft, threads_now,
             threads_peak, cpu_user_ticks, cpu_sys_ticks, open_files_now, open_files_peak,
-            open_files_hits, open_files_misses, open_files_evict_idle, open_files_evict_cap;
+            open_files_hits, open_files_misses, open_files_evict_idle, open_files_evict_cap,
+            vm_data_kib_now, vm_size_kib_now, mem_metainfo_bytes, mem_torrent_buffers_bytes;
         arr: rss_kib_48h_min, rss_kib_48h_max;
     );
     section!(out, "reactor_disk", telemetry.reactor_disk;
@@ -211,16 +212,20 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
             dht_krpc_errors, dht_send_drops, dht_rate_limit_drops, dht_peers_found, pex_peers,
             lpd_peers, webseed_ok, webseed_err, webseed_backoffs, webseed_bytes,
             portmap_upnp_ok, portmap_upnp_err, portmap_natpmp_ok, portmap_natpmp_err,
-            blocklist_rules, blocklist_hits, blocklist_reload_ok, blocklist_reload_err;
+            blocklist_rules, blocklist_hits, blocklist_reload_ok, blocklist_reload_err,
+            tracker_udp_connect_coalesced, dht_inbound_queries, dht_inbound_rate_limit_drops,
+            dht_outbound_queries, dht_outbound_timeouts, dht_outbound_rate_limit_drops;
         arr: dht_queries_by_kind, tracker_latency_ms_buckets, tracker_outcomes_by_reason,
             tracker_latency_gt500_buckets, tracker_udp_outcomes_by_reason,
-            tracker_udp_timeouts_by_phase;
+            tracker_udp_timeouts_by_phase, webseed_errors_by_reason,
+            tracker_latency_ok_ms_buckets, tracker_latency_timeout_ms_buckets;
     );
     section!(out, "network_privacy", telemetry.network_privacy;
         num: dns_hits, dns_misses, dns_err, http_pool_hits, http_pool_misses, http_pool_stale,
             proxy_connect_ok, proxy_connect_err, vpn_strict_rebind_rollbacks,
-            vpn_strict_setting_locks;
-        arr: ssrf_blocks_by_reason;
+            vpn_strict_setting_locks, dns_neg_hits, dns_err_degraded, tracker_err_degraded,
+            http_pool_retry_ok, http_pool_https_hits, http_pool_https_misses;
+        arr: ssrf_blocks_by_reason, http_pool_idle_age_ms_buckets;
     );
     section!(out, "rpc", rpc;
         num: requests_total, batches_total, abf_blocks, watchdir_added, watchdir_errors,

@@ -4,7 +4,8 @@ use super::*;
 
 #[test]
 fn status_parses_all_memory_thread_and_ctxt_fields() {
-    let text = "Name:\ttransmission-daemon\nVmHWM:\t  4567 kB\nVmRSS:\t  1234 kB\n\
+    let text = "Name:\ttransmission-daemon\nVmSize:\t 98765 kB\nVmData:\t 12345 kB\n\
+        VmHWM:\t  4567 kB\nVmRSS:\t  1234 kB\n\
         RssAnon:\t  900 kB\nRssFile:\t  334 kB\nVmSwap:\t    12 kB\nThreads:\t7\n\
         voluntary_ctxt_switches:\t888\nnonvoluntary_ctxt_switches:\t99\n";
     assert_eq!(
@@ -15,6 +16,8 @@ fn status_parses_all_memory_thread_and_ctxt_fields() {
             rss_file_kib: 334,
             vm_hwm_kib: 4567,
             vm_swap_kib: 12,
+            vm_data_kib_now: 12_345,
+            vm_size_kib_now: 98_765,
             threads_now: 7,
             ctxt_switches_voluntary: 888,
             ctxt_switches_nonvoluntary: 99,
@@ -22,6 +25,10 @@ fn status_parses_all_memory_thread_and_ctxt_fields() {
     );
     assert_eq!(parse_status(""), StatusSample::default());
     assert_eq!(parse_status("VmRSS:\tgarbage\n"), StatusSample::default());
+    assert_eq!(
+        parse_status("VmData:\tgarbage\nVmSize:\tnope\n"),
+        StatusSample::default()
+    );
 }
 
 #[test]

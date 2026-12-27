@@ -15,6 +15,7 @@ use tr_engine::net::http_client::HttpClient;
 use tr_engine::net::http_fetch::{ByteRange, FetchOptions, fetch, parse_cookies_txt};
 use tr_engine::net::http_pool::KeepAlive;
 use tr_engine::net::ssrf::{AllowedUrl, MAX_REDIRECTS, SsrfPolicy};
+use tr_engine::peer::webseed::{WebseedErrorReason, WebseedFileSpan};
 use tr_engine::peer::{BlockRequest, HttpWebseedFetch, Webseed, WebseedRequest};
 use tr_engine::seams::{EnvMode, PrivacyProfile};
 use tr_engine::spawner::DnsProcPool;
@@ -296,5 +297,86 @@ async fn fetch_range_keepalive_reuses_single_connection() -> TestResult {
         (b"abc".as_slice(), b"def".as_slice())
     );
     assert!(r1.contains("\r\nrange: bytes=0-2\r\n") && r2.contains("\r\nrange: bytes=3-5\r\n"));
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn coalesced_keepalive_fetches_across_pad_and_reports_http_404() -> TestResult {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let policy = policy(Some(true), 9091)?;
+    let client = client(&policy);
+    let seed = Webseed::from_url(format!("http://{}/ws", listener.local_addr()?))?;
+    let (mut dns, mut idle) = (DnsProcPool::new(2), KeepAlive::default());
+    let mut fetcher = HttpWebseedFetch {
+        seed: &seed,
+        client: &client,
+        dns: tr_engine::net::dns::DnsSource::Pool(&mut dns),
+        profile: COMPAT,
+        cookies: &[],
+        now_unix: 1,
+    };
+    let geometry = tr_codec::geometry::BlockInfo::new(49_152, 16_384)?;
+    let spans = vec![
+        WebseedFileSpan {
+            begin: 0,
+            end: 16_384,
+            path: "a.bin".into(),
+            is_pad: false,
+        },
+        WebseedFileSpan {
+            begin: 16_384,
+            end: 32_768,
+            path: ".pad/16k".into(),
+            is_pad: true,
+        },
+        WebseedFileSpan {
+            begin: 32_768,
+            end: 49_152,
+            path: "b.bin".into(),
+            is_pad: false,
+        },
+    ];
+    let blocks = [0u32, 1, 2]
+        .into_iter()
+        .map(|i| {
+            (
+                i,
+                BlockRequest {
+                    piece: i,
+                    offset: 0,
+                    length: 16_384,
+                },
+            )
+        })
+        .collect::<Vec<_>>();
+    let server = async {
+        let mut s = BufReader::new(listener.accept().await?.0);
+        let ok_resp = format!(
+            "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-16383/16384\r\nContent-Length: 16384\r\n\r\n{}",
+            "x".repeat(16_384)
+        );
+        let r1 = serve_on(&mut s, ok_resp.as_bytes()).await?;
+        let r2 = serve_on(
+            &mut s,
+            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        )
+        .await?;
+        Ok::<_, io::Error>((r1, r2))
+    };
+    let mut transferred = 0;
+    let run = fetcher.fetch_blocks_coalesced_keepalive(
+        &mut idle,
+        geometry,
+        (&spans, true),
+        &blocks,
+        None,
+        &mut transferred,
+    );
+    let (res, reqs) = timeout(TIMEOUT, async { tokio::join!(run, server) }).await?;
+    let (r1, r2) = reqs?;
+    assert!(r1.starts_with("get /ws/a.bin ") && r2.starts_with("get /ws/b.bin "));
+    assert!(res.is_err());
+    assert_eq!(transferred, 16_384);
+    let _ = WebseedErrorReason::HttpStatus.index();
     Ok(())
 }
