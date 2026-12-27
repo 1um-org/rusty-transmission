@@ -8,6 +8,7 @@ use tr_codec::metainfo::AnnounceList;
 use tr_codec::url::{Url, tracker_log_name};
 pub use tr_codec::wire::tracker_dht::UdpEvent as AnnounceEvent;
 
+#[cfg(test)]
 use crate::seams::RngMode;
 
 #[path = "announcer_tier.rs"]
@@ -16,6 +17,7 @@ use announcer_tier::{Tier, Tracker};
 pub use announcer_tier::{filter_tracker_peers, retry_delay};
 mod accounting;
 mod defer;
+mod finish;
 mod sched;
 mod stats;
 mod telemetry;
@@ -234,70 +236,6 @@ impl Announcer {
             tier.scrape_at = Some(round_scrape(now));
         }
         self.reindex(key);
-    }
-
-    pub fn finish_announce(
-        &mut self,
-        request: &DueAnnounce,
-        result: Result<AnnounceUpdate, TrackerFailure<'_>>,
-        now: i64,
-        rng: &mut RngMode,
-    ) -> bool {
-        self.finish_announce_with_cause(request, result, now, rng, None)
-    }
-
-    pub fn finish_announce_with_cause(
-        &mut self,
-        request: &DueAnnounce,
-        result: Result<AnnounceUpdate, TrackerFailure<'_>>,
-        now: i64,
-        rng: &mut RngMode,
-        cause: Option<&str>,
-    ) -> bool {
-        let (unix, now) = (now, self.mono(now));
-        let Some(tier) = self.tiers.get_mut(&request.tier) else {
-            return false;
-        };
-        if tier.announcing != Some((request.sequence, request.event)) {
-            return false;
-        }
-        tier.announcing = None;
-        // The old row's `stopped` is tried once, so it cannot hold back the new `started`.
-        let retired = tier.retiring.take().is_some() && request.event == AnnounceEvent::Stopped;
-        let (msg, ok) = match &result {
-            Ok(_) => ("Success", true),
-            Err(f) => (f.message, false),
-        };
-        tier.record_announce(unix, msg, ok);
-        match result {
-            Ok(update) => {
-                tier.accept_transfer(request);
-                tier.last_error = None;
-                tier.announce_success(request.event, update, now, self.scrape_paused);
-            }
-            Err(failure) => {
-                tier.last_error = Some(failure.message.to_owned());
-                let retry = tier.fail(rng).max(failure.retry_after);
-                if !retired
-                    && !failure.unregistered()
-                    && (tier.running
-                        || matches!(
-                            request.event,
-                            AnnounceEvent::Completed | AnnounceEvent::Stopped
-                        ))
-                {
-                    tier.events.push_front(request.event);
-                    tier.announce_at = at(now, retry);
-                }
-                tier.manual_at = at(now, MANUAL_INTERVAL);
-                let reason = cause.unwrap_or(failure.message);
-                if let Some(msg) = self.record_tracker_warn(&request.url, "announce", reason, now) {
-                    log::warn!("{msg}");
-                }
-            }
-        }
-        self.reindex(request.tier);
-        true
     }
 }
 

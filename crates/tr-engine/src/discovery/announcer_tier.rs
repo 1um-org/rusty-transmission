@@ -102,7 +102,7 @@ pub(super) struct Tier {
     pub(super) announce_at: i64,
     pub(super) scrape_at: Option<i64>,
     pub(super) announcing: Option<(u64, AnnounceEvent)>,
-    pub(super) retiring: Option<([u8; 20], u32)>,
+    pub(super) retiring: Option<super::sched::Retiring>,
     pub(super) scraping: Option<u64>,
     announce_interval: Option<u64>,
     manual_interval: Option<u64>,
@@ -180,17 +180,16 @@ impl Tier {
     }
 
     pub(super) fn abort_in_flight(&mut self, closing: bool) {
-        if let Some(tracker) = self.trackers.front() {
-            // Rebind queues a fresh Started for running torrents.
-            if (closing || is_udp(&tracker.announce))
-                && let Some((_, event @ (AnnounceEvent::Completed | AnnounceEvent::Stopped))) =
-                    self.announcing.take()
-            {
-                self.events.push_front(event);
-            }
-            if closing || tracker.scrape.as_deref().is_some_and(is_udp) {
-                self.scraping = None;
-            }
+        // Rebind queues a fresh Started for running torrents.
+        if self.in_flight_url().is_some_and(|u| closing || is_udp(u))
+            && let Some((_, event @ (AnnounceEvent::Completed | AnnounceEvent::Stopped))) =
+                self.announcing.take()
+        {
+            self.events.push_front(event);
+        }
+        let scrape = self.trackers.front().and_then(|t| t.scrape.as_deref());
+        if closing || scrape.is_some_and(is_udp) {
+            self.scraping = None;
         }
         if closing {
             // The final tick has one slot per tier and a shared shutdown deadline.

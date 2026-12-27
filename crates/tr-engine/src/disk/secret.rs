@@ -1,5 +1,6 @@
 //! A small persisted secret in the config folder.
 
+use std::fs::File;
 use std::io;
 
 use nix::fcntl::OFlag;
@@ -14,10 +15,19 @@ use crate::seams::PrivacyProfile;
 
 /// Reads the 32-byte secret `name`, creating it (mode 0600) when missing or the wrong length.
 /// Symlinks, hard links and non-regular files are refused and left in place. A readable
-/// secret with group or other access is tightened to 0600.
+/// secret with group or other access is tightened to 0600, or refused when that fails.
 pub(crate) fn read_or_create_secret(
     dir: &ConfinedDir,
     name: &str,
+    fill: impl FnOnce(&mut [u8]) -> io::Result<()>,
+) -> Result<[u8; 32], EngineError> {
+    read_or_create(dir, name, private_mode, fill)
+}
+
+fn read_or_create(
+    dir: &ConfinedDir,
+    name: &str,
+    restrict: impl FnOnce(&File) -> nix::Result<()>,
     fill: impl FnOnce(&mut [u8]) -> io::Result<()>,
 ) -> Result<[u8; 32], EngineError> {
     // Check the entry before opening it: opening a FIFO would block the boot.
@@ -29,10 +39,8 @@ pub(crate) fn read_or_create_secret(
         let flags = OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK;
         if let Some((file, bytes)) = read_existing(dir, name, PrivacyProfile::VpnStrict, flags)? {
             if let Ok(secret) = <[u8; 32]>::try_from(bytes.as_slice()) {
-                if fstat(&file).map_err(io_error)?.st_mode & 0o077 != 0
-                    && let Err(error) = private_mode(&file)
-                {
-                    log::warn!("Could not restrict {name} to mode 0600: {error}");
+                if fstat(&file).map_err(io_error)?.st_mode & 0o077 != 0 {
+                    restrict(&file).map_err(io_error)?;
                 }
                 return Ok(secret);
             }
@@ -63,6 +71,23 @@ mod tests {
 
     fn mode(path: &Path) -> io::Result<u32> {
         Ok(std::fs::metadata(path)?.permissions().mode() & 0o777)
+    }
+
+    #[test]
+    fn a_permissive_secret_that_cannot_be_restricted_is_refused() -> TestResult {
+        let root = crate::seams::temp_root::unique_temp_root("tr-secret-chmod");
+        std::fs::create_dir_all(&root)?;
+        let dir = ConfinedDir::open_root(&root, PrivacyProfile::UpstreamCompat)?;
+        let path = root.join("s");
+        std::fs::write(&path, [5; 32])?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))?;
+
+        let denied = |_: &File| Err(nix::errno::Errno::EPERM);
+        assert!(read_or_create(&dir, "s", denied, |_| Ok(())).is_err());
+        assert_eq!(std::fs::read(&path)?, [5; 32]);
+        assert_eq!(mode(&path)?, 0o644);
+        std::fs::remove_dir_all(&root)?;
+        Ok(())
     }
 
     #[test]

@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 834,
-    "loc_budget": 132732,
+    "rs_files": 836,
+    "loc_budget": 132946,
     "non_rust_files": 33,
     "cards": 65
   },
@@ -1893,6 +1893,10 @@
         {
           "path": "crates/tr-engine/src/discovery/announcer/stats_tests.rs",
           "loc": 117
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/announcer/finish.rs",
+          "loc": 103
         }
       ],
       "owns_non_rust": [],
@@ -2763,6 +2767,10 @@
         {
           "path": "crates/tr-engine/src/session/actor_identity_tests.rs",
           "loc": 265
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_identity_magnet_tests.rs",
+          "loc": 111
         },
         {
           "path": "crates/tr-engine/src/session/actor_test_boot.rs",

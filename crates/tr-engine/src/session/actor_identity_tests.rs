@@ -3,19 +3,20 @@ use std::path::Path;
 use tr_codec::metainfo::{AnnounceList, MagnetMetainfo};
 use tr_codec::{InfoHash, PeerId, Port};
 
+use super::PeerIdentity;
 use super::test_boot::boot_at;
 use crate::discovery::announcer::{
     AnnounceEvent, AnnounceUpdate, DueAnnounce, TrackerCounts, TrackerFailure,
 };
 use crate::discovery::tracker_http::AnnounceRequest;
-use crate::seams::{ManualClock, RngMode};
+use crate::disk::ConfinedDir;
+use crate::seams::{ManualClock, PrivacyProfile, RngMode};
 use crate::session::actor::SessionActor;
-use crate::session::actor::actor_metadata::{
-    MetadataDiskDone, MetadataInstallDone, MetadataKey, MetadataResult,
-};
 use crate::session::on_peer::PeerBook;
-use crate::torrent::magnet_dl::MagnetDownload;
 use crate::torrent::{TorrentId, TorrentState};
+
+#[path = "actor_identity_magnet_tests.rs"]
+mod magnet;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -155,6 +156,10 @@ async fn only_private_identity_survives_a_restart() -> TestResult {
     let root = Root::new("restart");
     let mut a = boot_both(&root.0, 7)?;
     let [private, public] = identities(&mut a)?;
+    for tag in [PRIVATE, PUBLIC] {
+        let hash = InfoHash::from_bytes([tag; 20]);
+        a.network.discovery.announcer.upload(hash, 500);
+    }
     assert!(private.0.is_valid_mod36());
     assert!(private.0.as_bytes().starts_with(&PeerId::TR4140_PREFIX));
     assert_eq!(public, (a.network.peer_id, a.network.tracker_key));
@@ -165,9 +170,44 @@ async fn only_private_identity_survives_a_restart() -> TestResult {
 
     let mut b = boot_both(&root.0, 8)?;
     b.network.port = Some(Port::new(40_000)?);
-    let [private_again, public_again] = identities(&mut b)?;
-    assert_eq!(private_again, private);
-    assert_ne!(public_again, public);
+    b.register_torrents();
+    let announces = due(&mut b);
+    assert_eq!(announces.len(), 2);
+    for announce in announces {
+        let again = sent(&mut b, &announce)?;
+        if announce.tier.info_hash == InfoHash::from_bytes([PRIVATE; 20]) {
+            assert_eq!(again, private);
+        } else {
+            assert_ne!(again, public);
+        }
+        // The new port is announced, and the tracker counters start over.
+        let wire = b.announce_request(&announce)?;
+        assert_eq!(wire.port, 40_000);
+        assert_eq!((wire.uploaded, wire.downloaded), (0, 0));
+        assert_eq!(wire.event, AnnounceEvent::Started);
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn rebind_keeps_the_identity_without_writing_the_secret() -> TestResult {
+    let root = Root::new("rebind");
+    let mut a = boot_both(&root.0, 7)?;
+    let before = identities(&mut a)?;
+    let secret = root.0.join("config").join("peer-identity");
+    // A rebind that read or wrote the file again would recreate it.
+    std::fs::remove_file(&secret)?;
+    let mut raw = a.inbox.config.raw_settings.clone();
+    let map = raw.as_object_mut().ok_or("settings")?;
+    map.insert("peer_port".into(), 0_u64.into());
+    a.rebind_network(raw).await?;
+    for (tag, identity) in [PRIVATE, PUBLIC].into_iter().zip(before) {
+        let hash = InfoHash::from_bytes([tag; 20]);
+        assert_eq!(a.identity_of(hash), identity);
+    }
+    assert!(!secret.exists());
+    a.network.sockets.shutdown().await;
+    a.network.tasks.shutdown().await;
     Ok(())
 }
 
@@ -181,6 +221,27 @@ async fn unusable_secret_still_boots_with_a_per_run_identity() -> TestResult {
     drop(a);
     let mut b = boot_both(&root.0, 7)?;
     assert_ne!(identities(&mut b)?[0], private);
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn unwritable_config_folder_falls_back_to_a_per_run_secret() -> TestResult {
+    use std::os::unix::fs::PermissionsExt;
+    let root = Root::new("readonly");
+    std::fs::create_dir_all(&root.0)?;
+    let dir = ConfinedDir::open_root(&root.0, PrivacyProfile::UpstreamCompat)?;
+    let chmod = |mode| std::fs::set_permissions(&root.0, std::fs::Permissions::from_mode(mode));
+    chmod(0o500)?;
+    // Root ignores the mode, so there is no write failure to observe.
+    if std::fs::write(root.0.join("probe"), b"").is_ok() {
+        return Ok(());
+    }
+    let hash = InfoHash::from_bytes([PRIVATE; 20]);
+    let first = PeerIdentity::load(&dir)?.of(hash);
+    let second = PeerIdentity::load(&dir)?.of(hash);
+    chmod(0o700)?;
+    assert_ne!(first, second);
+    assert!(!root.0.join("peer-identity").exists());
     Ok(())
 }
 
@@ -204,62 +265,5 @@ async fn rejected_started_is_retried_unchanged() -> TestResult {
     }
     assert!(finish(&mut a, &announce, None));
     assert!(due(&mut a).is_empty());
-    Ok(())
-}
-
-fn install_private(a: &mut SessionActor, id: TorrentId) -> TestResult {
-    let hash = InfoHash::from_bytes([PRIVATE; 20]);
-    let entry = a.inbox.state.torrents.torrents.get(&id).ok_or("torrent")?;
-    let key = MetadataKey {
-        peer: None,
-        torrent: id,
-        hash,
-        generation: entry.torrent.verify_generation,
-        size: 1024,
-    };
-    let mut meta = PeerBook::sample_meta(PRIVATE, true);
-    meta.announce_list = trackers();
-    let magnet = MagnetMetainfo {
-        info_hash: Some(hash),
-        ..Default::default()
-    };
-    let result = Ok(MetadataResult {
-        download: MagnetDownload::new(magnet, 1024)?,
-        metainfo: Ok(meta),
-    });
-    let done = MetadataInstallDone { key, result };
-    a.finish_metadata(MetadataDiskDone::Install(Box::new(done)));
-    Ok(())
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn magnet_turning_private_stops_the_old_identity_first() -> TestResult {
-    for stopped_failure in [None, Some("unreachable")] {
-        let root = Root::new("magnet");
-        let mut a = boot(&root.0, &ManualClock::new(1_000_000), 7)?;
-        let id = add(&mut a, PRIVATE, None)?;
-        a.register_torrents();
-        let started = due(&mut a).pop().ok_or("magnet started")?;
-        let magnet = sent(&mut a, &started)?;
-        assert_eq!(magnet, (a.network.peer_id, a.network.tracker_key));
-        assert_eq!(shaken(&mut a, PRIVATE)?, magnet.0);
-        assert!(finish(&mut a, &started, None));
-
-        install_private(&mut a, id)?;
-        // Handshakes are refused while the new files are verified.
-        let entry = a.inbox.state.torrents.torrents.get_mut(&id);
-        entry.ok_or("torrent")?.torrent.state = TorrentState::Running;
-        let stopped = due(&mut a).pop().ok_or("stopped")?;
-        assert_eq!(stopped.event, AnnounceEvent::Stopped);
-        assert_eq!(sent(&mut a, &stopped)?, magnet);
-        assert!(finish(&mut a, &stopped, stopped_failure));
-
-        let started = due(&mut a).pop().ok_or("private started")?;
-        assert_eq!(started.event, AnnounceEvent::Started);
-        let private = sent(&mut a, &started)?;
-        assert_ne!(private.0, magnet.0);
-        assert_eq!(private, a.identity.of(started.tier.info_hash));
-        assert_eq!(shaken(&mut a, PRIVATE)?, private.0);
-    }
     Ok(())
 }
