@@ -14,7 +14,8 @@ impl SessionActor {
     pub(in crate::session) fn announce_dht(&mut self) {
         self.refresh_global_ip();
         self.reconcile_dht();
-        if self.network.dht_runtime.effective_running {
+        // A running sweep keeps its cursor: restarting here would starve the tail of large sets.
+        if self.network.dht_runtime.effective_running && !self.network.local.dht_sweeping {
             self.network.dht_cursor = None;
             self.network.local.dht_sweeping = true;
         }

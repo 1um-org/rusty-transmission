@@ -278,4 +278,53 @@ mod tests {
         tokio::join!(a.network.tasks.shutdown(), a.work.tasks.shutdown());
         Ok(())
     }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn dht_sweep_reaches_torrents_past_one_announce_interval() -> TestResult {
+        const TORRENTS: u32 = 4_200;
+        let clock = ManualClock::new(1_000_000);
+        let (mut a, tmp) = make_actor(&clock, "dht-sweep")?;
+        let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+        let ((tx, rx), udp, dns) = (
+            dht_event_channel(),
+            a.network.udp.tx.clone(),
+            a.network.dns.clone(),
+        );
+        let (dir, seams, tasks) = (
+            &a.inbox.state.dirs.config,
+            &a.inbox.seams,
+            &mut a.network.tasks,
+        );
+        let prof = PrivacyProfile::UpstreamCompat;
+        let (pol, dht) =
+            PeerBook::start_test_dht(prof, "127.0.0.1", 8, dir, seams, udp, tx, tasks, dns, false)?;
+        (a.network.discovery.policy, a.network.discovery.dht) = (pol, Some(dht));
+        (a.network.dht, a.network.port) = (rx, Some(Port::new(51413)?));
+        let hashes: Vec<_> = (0..TORRENTS)
+            .map(|i| {
+                let mut bytes = [9; 20];
+                bytes[..4].copy_from_slice(&i.to_be_bytes());
+                InfoHash::from_bytes(bytes)
+            })
+            .collect();
+        for &h in &hashes {
+            let params = PeerBook::add_params(h, None, &dl, 1_000);
+            let _ = a.inbox.state.torrents.add(params)?;
+        }
+        // Production cadence: a page every 500 ms, `announce_dht` every 60 s.
+        for tick in 0..300 {
+            if tick % 120 == 0 {
+                a.announce_dht();
+            }
+            a.announce_dht_page();
+        }
+        let missed = hashes
+            .iter()
+            .filter(|h| !a.network.local.dht_due.contains_key(*h))
+            .count();
+        assert_eq!(missed, 0, "torrents never announced");
+        a.network.discovery.dht = None;
+        tokio::join!(a.network.tasks.shutdown(), a.work.tasks.shutdown());
+        Ok(())
+    }
 }
