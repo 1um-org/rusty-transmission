@@ -29,6 +29,66 @@ impl DisconnectReason {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(usize)]
+pub enum HandshakeFailReason {
+    Eof = 0,
+    Timeout = 1,
+    Protocol = 2,
+    IoOther = 3,
+}
+
+impl HandshakeFailReason {
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(usize)]
+pub enum UtpRxDropReason {
+    Window = 0,
+    Reorder = 1,
+    Space = 2,
+}
+
+impl UtpRxDropReason {
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(usize)]
+pub enum RedialReason {
+    Fresh = 0,
+    ShortSessionBackoff = 1,
+    DialRetry = 2,
+    RedundantSeedRetry = 3,
+}
+
+impl RedialReason {
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(usize)]
+pub enum PreAdmissionRejectReason {
+    DuplicateIp = 0,
+    PendingDialRace = 1,
+    LimitRefusal = 2,
+    BannedOrBlocked = 3,
+    UnavailableTorrent = 4,
+}
+
+impl PreAdmissionRejectReason {
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
 /// What the reactor was running; the discriminant is the `slow_handlers_by_kind` index.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(usize)]
@@ -149,6 +209,19 @@ pub struct TransportTelemetry {
     /// 0=idle_timeout, 1=remote_eof, 2=io_error, 3=protocol_error,
     /// 4=choke_or_limit, 5=banned, 6=duplicate, 7=stop_or_shutdown.
     pub peer_disconnects_by_reason: [u64; 8],
+    pub plain_failed: u64,
+    /// 0=eof, 1=timeout, 2=protocol, 3=io_other.
+    pub mse_failed_by_reason: [u64; 4],
+    /// 0=eof, 1=timeout, 2=protocol, 3=io_other.
+    pub plain_failed_by_reason: [u64; 4],
+    /// 0=window, 1=reorder, 2=space.
+    pub utp_rx_drops_by_reason: [u64; 3],
+    /// 0=<5s, 1=5s..30s, 2=30s..5m, 3=5m..30m, 4=30m..2h, 5=>=2h.
+    pub peer_session_duration_ms_buckets: [u64; 6],
+    /// 0=fresh, 1=short_session_backoff, 2=dial_retry, 3=redundant_seed_retry.
+    pub peer_redials_by_reason: [u64; 4],
+    /// 0=duplicate_ip, 1=pending_dial_race, 2=limit_refusal, 3=banned_or_blocked, 4=unavailable_torrent.
+    pub pre_admission_rejects_by_reason: [u64; 5],
 }
 
 #[derive(Default)]

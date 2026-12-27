@@ -193,9 +193,7 @@ impl SessionActor {
                 .manager
                 .telemetry_mut()
                 .record_dial(TransportKind::Utp, outcome);
-            if timed_out {
-                self.note_utp_failed(peer.socket_addr(), self.inbox.seams.clock.now_unix());
-            }
+            self.note_utp_failed(peer.socket_addr(), self.inbox.seams.clock.now_unix());
         }
         let ip = peer.socket_addr().ip();
         let mono_secs = (self.now_utp() / 1000) as i64;

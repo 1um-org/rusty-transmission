@@ -106,7 +106,17 @@ async fn telemetry_json_command_drains_all_six_engine_sections() -> R {
         .tel_aux
         .mse_counts
         .record_crypto(&HandshakeCrypto::Plaintext);
-    actor.tel_aux.mse_counts.record_failure();
+    actor
+        .tel_aux
+        .mse_counts
+        .record_handshake_failure(false, crate::stats::telemetry::HandshakeFailReason::IoOther);
+    actor
+        .tel_aux
+        .mse_counts
+        .record_handshake_failure(true, crate::stats::telemetry::HandshakeFailReason::Eof);
+    actor.network.manager.note_pre_admission_reject(
+        crate::stats::telemetry::PreAdmissionRejectReason::PendingDialRace,
+    );
     actor.tel_aux.mse_counts.record_retry(
         TransportKind::Tcp,
         Some(RetryPlan::RetryPlain {
@@ -180,6 +190,10 @@ async fn telemetry_json_command_drains_all_six_engine_sections() -> R {
     assert_eq!(u("/transport/peers_peak"), Some(1));
     assert_eq!(u("/transport/mse_plain"), Some(1));
     assert_eq!(u("/transport/mse_failed"), Some(1));
+    assert_eq!(u("/transport/plain_failed"), Some(1));
+    assert_eq!(u("/transport/mse_failed_by_reason/3"), Some(1));
+    assert_eq!(u("/transport/plain_failed_by_reason/0"), Some(1));
+    assert_eq!(u("/transport/pre_admission_rejects_by_reason/1"), Some(1));
     assert_eq!(u("/transport/mse_to_plain_fallbacks"), Some(1));
     assert_eq!(u("/swarm/downloaded_bytes"), Some(16_384));
     assert_eq!(u("/swarm/uploaded_bytes"), Some(8_192));

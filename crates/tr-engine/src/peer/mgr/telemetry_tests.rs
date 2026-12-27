@@ -7,6 +7,7 @@ use crate::discovery::blocklist::Blocklist;
 use crate::net::FamilyPolicy;
 use crate::peer::PeerDirection;
 use crate::peer::mgr::PeerManager;
+use crate::stats::telemetry::{PreAdmissionRejectReason, RedialReason};
 use crate::torrent::TorrentId;
 
 type Res = Result<(), Box<dyn std::error::Error>>;
@@ -14,6 +15,14 @@ type Res = Result<(), Box<dyn std::error::Error>>;
 fn reason_count(t: &Telemetry, r: DisconnectReason) -> u64 {
     t.transport
         .peer_disconnects_by_reason
+        .get(r.index())
+        .copied()
+        .unwrap_or(0)
+}
+
+fn reject_count(t: &Telemetry, r: PreAdmissionRejectReason) -> u64 {
+    t.transport
+        .pre_admission_rejects_by_reason
         .get(r.index())
         .copied()
         .unwrap_or(0)
@@ -57,6 +66,26 @@ fn counters_accumulate_and_drain() {
     ] {
         d.record_disconnect(r);
     }
+    for ms in [0, 5_000, 30_000, 300_000, 1_800_000, 7_200_000] {
+        d.record_session_duration(ms);
+    }
+    for r in [
+        RedialReason::Fresh,
+        RedialReason::ShortSessionBackoff,
+        RedialReason::DialRetry,
+        RedialReason::RedundantSeedRetry,
+    ] {
+        d.record_redial(r);
+    }
+    for r in [
+        PreAdmissionRejectReason::DuplicateIp,
+        PreAdmissionRejectReason::PendingDialRace,
+        PreAdmissionRejectReason::LimitRefusal,
+        PreAdmissionRejectReason::BannedOrBlocked,
+        PreAdmissionRejectReason::UnavailableTorrent,
+    ] {
+        d.record_pre_admission_reject(r);
+    }
     d.note_block(100, true);
     d.note_block(50, false);
     d.note_uploaded(7);
@@ -98,6 +127,9 @@ fn counters_accumulate_and_drain() {
     );
     assert_eq!(x.retries_after_redundant_seed, 1);
     assert_eq!(x.peer_disconnects_by_reason, [1; 8]);
+    assert_eq!(x.peer_session_duration_ms_buckets, [1; 6]);
+    assert_eq!(x.peer_redials_by_reason, [1; 4]);
+    assert_eq!(x.pre_admission_rejects_by_reason, [1; 5]);
     assert_eq!(x.peers_by_source, [1, 0, 1, 0, 1, 0]);
     assert_eq!(
         (x.peers_now, x.peers_tcp_now, x.peers_utp_now, x.peers_peak),
@@ -177,7 +209,8 @@ fn manager_accepts_transport_gauges_and_reject_reasons() -> Res {
         ),
         (2, 0, 1)
     );
-    assert_eq!(reason_count(&t, DisconnectReason::ChokeOrLimit), 1);
+    assert_eq!(reject_count(&t, PreAdmissionRejectReason::LimitRefusal), 1);
+    assert_eq!(reason_count(&t, DisconnectReason::ChokeOrLimit), 0);
     assert_eq!(
         m.evict_unproductive_peer(tor, &[(c1.id, 40_000)], 30_000),
         Some(c1.id)
@@ -191,6 +224,7 @@ fn manager_accepts_transport_gauges_and_reject_reasons() -> Res {
         m.accept_connection(TorrentId(99), sock(0, 5), tcp, inb, &bl)
             .is_err()
     );
+    m.note_pre_admission_reject(PreAdmissionRejectReason::PendingDialRace);
     m.telemetry_mut().note_uploaded(5);
     m.drain_telemetry(&mut t);
     assert_eq!(t.swarm.uploaded_bytes, 5);
@@ -203,9 +237,20 @@ fn manager_accepts_transport_gauges_and_reject_reasons() -> Res {
         ),
         (1, 0, 1)
     );
-    assert_eq!(reason_count(&t, DisconnectReason::Duplicate), 1);
-    assert_eq!(reason_count(&t, DisconnectReason::Banned), 1);
-    assert_eq!(reason_count(&t, DisconnectReason::StopOrShutdown), 1);
+    assert_eq!(reject_count(&t, PreAdmissionRejectReason::DuplicateIp), 1);
+    assert_eq!(
+        reject_count(&t, PreAdmissionRejectReason::BannedOrBlocked),
+        1
+    );
+    assert_eq!(
+        reject_count(&t, PreAdmissionRejectReason::UnavailableTorrent),
+        1
+    );
+    assert_eq!(
+        reject_count(&t, PreAdmissionRejectReason::PendingDialRace),
+        1
+    );
+    assert_eq!(t.transport.peer_disconnects_by_reason, [0; 8]);
     Ok(())
 }
 
@@ -252,7 +297,11 @@ fn candidates_report_new_vs_known_and_blocklist_hits() -> Res {
     );
     m.drain_telemetry(&mut t);
     assert_eq!(t.discovery.blocklist_hits, 2);
-    assert_eq!(reason_count(&t, DisconnectReason::Banned), 1);
+    assert_eq!(
+        reject_count(&t, PreAdmissionRejectReason::BannedOrBlocked),
+        1
+    );
+    assert_eq!(reason_count(&t, DisconnectReason::Banned), 0);
     Ok(())
 }
 
@@ -294,5 +343,49 @@ fn review_single_seed() -> Res {
     );
     assert_eq!((x.accepts_inbound, x.accepts_outbound), (1, 3));
     assert_eq!(reason_count(&t, DisconnectReason::ChokeOrLimit), 3);
+    Ok(())
+}
+
+#[test]
+fn redial_reasons_and_session_duration_buckets_track_and_undo() -> Res {
+    let mut m = PeerManager::new(200, FamilyPolicy::default());
+    let (tor, bl, a1, a2) = (TorrentId(1), Blocklist::new(false), sock(2, 1), sock(2, 2));
+    m.register_torrent(tor, Some(50));
+    m.set_torrent_state(tor, true, false);
+    m.add_candidate(tor, a1, PeerSource::Tracker, &bl)?;
+    m.add_candidate(tor, a2, PeerSource::Tracker, &bl)?;
+
+    // First dial: Fresh for both, undo a2.
+    let picked = m.next_dial_candidates(1000, 8, 5, &bl);
+    assert_eq!(picked.len(), 2);
+    m.undo_dial_attempt(tor, a2, 1000);
+    let mut t = Telemetry::default();
+    m.drain_telemetry(&mut t);
+    assert_eq!(t.transport.peer_redials_by_reason, [1, 0, 0, 0]);
+
+    // a1 ends with short zero-payload session -> ShortSessionBackoff on next dial.
+    m.record_session_end(tor, a1, 2_000, 0);
+    assert_eq!(m.next_dial_candidates(1010, 8, 5, &bl).len(), 2);
+    m.drain_telemetry(&mut t);
+    // a2 was undone so Fresh (+1), a1 had ShortSessionBackoff (+1).
+    assert_eq!(t.transport.peer_redials_by_reason, [2, 1, 0, 0]);
+    assert_eq!(
+        t.transport.peer_session_duration_ms_buckets,
+        [1, 0, 0, 0, 0, 0]
+    );
+
+    // a2 times out -> DialRetry on next dial.
+    m.record_dial_timeout(tor, a2, 1015);
+    let picked2 = m.next_dial_candidates(1025, 8, 5, &bl);
+    assert!(picked2.iter().any(|(_, p, _)| p.socket_addr() == a2));
+    m.drain_telemetry(&mut t);
+    assert_eq!(
+        t.transport
+            .peer_redials_by_reason
+            .get(RedialReason::DialRetry.index())
+            .copied()
+            .unwrap_or(0),
+        1
+    );
     Ok(())
 }

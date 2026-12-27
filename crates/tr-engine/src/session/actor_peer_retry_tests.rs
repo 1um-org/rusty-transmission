@@ -1,18 +1,28 @@
 //! Unit tests for MSE handshake retries, DH pool recycling, uTP TTL, and ban IP redaction.
 
+use std::io;
+
 use super::*;
 use crate::discovery::DiscoveryToggles;
 use crate::log::LogRing;
 use crate::net::{FamilyPolicy, bind::BindAddresses};
-use crate::peer::handshake::{HandshakeCrypto, mse::RetryPlan};
+use crate::peer::handshake::HandshakeCrypto;
+use crate::peer::handshake::mse::{
+    MSE_CRYPTO_TTL_SEC, MseCounts, MseCryptoCache, RetryPlan, is_connect_level_engine_error,
+    is_connect_level_error,
+};
 use crate::peer::utp::{UtpConnectionId, UtpEvent, UtpStream, command_channel};
 use crate::peer::{PeerSource, TransportKind};
 use crate::seams::{ManualClock, PrivacyProfile};
 use crate::session::actor::actor_dial::actor_seed_cooldown::TCP_PREF_TTL_SEC;
+use crate::session::actor::actor_peer::actor_peer_pre::{
+    handshake_error_with_mode, is_plain_handshake_error, post_tcp_dial, post_tcp_dial_with_mode,
+};
 use crate::session::actor::actor_peer::pre_handshake;
 use crate::session::actor::actor_verify::post::memleak_tests::{attach_fext_seed_peer, make_actor};
+use crate::stats::telemetry::{HandshakeFailReason, Telemetry};
 use log::LevelFilter;
-use tokio::io::AsyncReadExt as _;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 use tr_codec::{PeerId, json::Value, wire::BT_PROTOCOL_HEADER};
 
@@ -79,7 +89,9 @@ async fn run_drop(mode: EncryptionMode, plain_ov: Option<bool>) -> Res<Option<Re
     let req = c.run_planned(tp, att(peer, Some(hash)), None, plain_ov, due);
     let (res, _) = tokio::join!(req, async {
         let _ = srv.read_exact(&mut [0u8; 20]).await;
-        drop(srv);
+        let _ = srv.shutdown().await;
+        let mut rest = [0u8; 256];
+        while matches!(srv.read(&mut rest).await, Ok(n) if n > 0) {}
     });
     Ok(res.err().and_then(|(_, r)| r).map(|r| r.plan))
 }
@@ -179,6 +191,9 @@ async fn queued_retry_plain_is_dropped_under_encryption_required() -> Res {
     let accept = async {
         let (mut s, mut head) = (ln.accept().await?.0, [0u8; 20]);
         s.read_exact(&mut head).await?;
+        let _ = s.shutdown().await;
+        let mut rest = [0u8; 256];
+        while matches!(s.read(&mut rest).await, Ok(n) if n > 0) {}
         Ok::<[u8; 20], io::Error>(head)
     };
     let (hdr, done) = tokio::join!(accept, actor.network.handshakes.join_next());
@@ -286,5 +301,103 @@ async fn utp_failed_dh_pool_recycle_outbound_index_skip_and_ban_redaction() -> R
         actor.network.sockets.shutdown(),
         actor.network.tasks.shutdown()
     );
+    Ok(())
+}
+
+#[test]
+fn connect_level_errors_skip_plaintext_retry_and_cache_ttl_and_split_counters() -> Res {
+    let peer = PeerAddr::new("127.0.0.1:6881".parse()?)?;
+    let hash = InfoHash::from_bytes([0x88; 20]);
+    let (mut ctx, _) = ctx(EncryptionMode::EncryptionPreferred, 7, 3)?;
+    let attempt = att(peer, Some(hash));
+
+    for kind in [
+        io::ErrorKind::ConnectionRefused,
+        io::ErrorKind::ConnectionReset,
+        io::ErrorKind::ConnectionAborted,
+        io::ErrorKind::NotConnected,
+        io::ErrorKind::AddrNotAvailable,
+        io::ErrorKind::NetworkUnreachable,
+        io::ErrorKind::HostUnreachable,
+        io::ErrorKind::TimedOut,
+    ] {
+        let hs_err = HandshakeError::Io(io::Error::from(kind));
+        assert!(is_connect_level_error(&hs_err));
+        assert_eq!(
+            plan_reconnect(
+                attempt,
+                EncryptionMode::EncryptionPreferred,
+                false,
+                &hs_err,
+                &mut ctx.catalog
+            ),
+            None
+        );
+        let wrapped = post_tcp_dial(handshake_error_with_mode(hs_err, false));
+        assert!(is_connect_level_engine_error(&wrapped));
+    }
+
+    let eof = HandshakeError::Io(io::Error::from(io::ErrorKind::UnexpectedEof));
+    assert_eq!(
+        plan_reconnect(
+            attempt,
+            EncryptionMode::EncryptionPreferred,
+            false,
+            &eof,
+            &mut ctx.catalog
+        ),
+        Some(RetryPlan::RetryPlain {
+            transport: TransportKind::Tcp
+        })
+    );
+
+    let mut cache = MseCryptoCache::default();
+    let addr = peer.socket_addr();
+    cache.record_outcome(addr, true, 1_000);
+    assert_eq!(cache.prefers_plain(addr, 1_000), Some(true));
+    assert_eq!(
+        cache.prefers_plain(addr, 1_000 + MSE_CRYPTO_TTL_SEC - 1),
+        Some(true)
+    );
+    assert_eq!(cache.prefers_plain(addr, 1_000 + MSE_CRYPTO_TTL_SEC), None);
+
+    let plain_eof = post_tcp_dial(handshake_error_with_mode(eof, true));
+    let mse_codec = post_tcp_dial(handshake_error_with_mode(
+        HandshakeError::Codec(tr_codec::CodecError::Invalid("bad vc".into())),
+        false,
+    ));
+    let plain_to = post_tcp_dial_with_mode(
+        EngineError::from(io::Error::from(io::ErrorKind::TimedOut)),
+        true,
+    );
+    assert!(is_plain_handshake_error(&plain_eof));
+    assert!(!is_plain_handshake_error(&mse_codec));
+    assert!(is_plain_handshake_error(&plain_to));
+    assert_eq!(
+        MseCounts::classify_error(&plain_eof),
+        HandshakeFailReason::Eof
+    );
+    assert_eq!(
+        MseCounts::classify_error(&mse_codec),
+        HandshakeFailReason::Protocol
+    );
+    assert_eq!(
+        MseCounts::classify_error(&plain_to),
+        HandshakeFailReason::Timeout
+    );
+
+    let mut counts = MseCounts::default();
+    for err in [&plain_eof, &mse_codec, &plain_to] {
+        counts.record_handshake_failure(
+            is_plain_handshake_error(err),
+            MseCounts::classify_error(err),
+        );
+    }
+    let mut telemetry = Telemetry::default();
+    counts.drain_telemetry(&mut telemetry);
+    assert_eq!(telemetry.transport.mse_failed, 1);
+    assert_eq!(telemetry.transport.plain_failed, 2);
+    assert_eq!(telemetry.transport.mse_failed_by_reason, [0, 0, 1, 0]);
+    assert_eq!(telemetry.transport.plain_failed_by_reason, [1, 1, 0, 0]);
     Ok(())
 }

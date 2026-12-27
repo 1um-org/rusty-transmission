@@ -46,6 +46,7 @@ fn undialed_candidates_keep_no_attempt_stamp() -> Result<(), Box<dyn std::error:
     let mut tel = Telemetry::default();
     manager.drain_telemetry(&mut tel);
     assert_eq!(tel.transport.retries_after_redundant_seed, 0);
+    assert_eq!(tel.transport.peer_redials_by_reason, [0; 4]);
 
     // Banned peers are never picked, so they are not stamped either.
     for _ in 0..3 {
@@ -75,5 +76,11 @@ fn undialed_candidates_keep_no_attempt_stamp() -> Result<(), Box<dyn std::error:
     let entry = actor.inbox.state.torrents.torrents.get_mut(&tid);
     entry.ok_or("torrent")?.torrent.state = TorrentState::Running;
     assert_eq!(actor.next_dial_candidates(2_000).len(), 1);
+
+    // Single uTP failure immediately prefers TCP for 2h.
+    actor.note_utp_failed(addr, 2_000);
+    assert!(actor.prefers_tcp(addr, 2_000));
+    assert!(actor.prefers_tcp(addr, 2_000 + 2 * 3600 - 1));
+    assert!(!actor.prefers_tcp(addr, 2_000 + 2 * 3600));
     Ok(())
 }

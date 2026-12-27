@@ -93,6 +93,7 @@ pub(in crate::session::actor) fn drain_net(tel: &mut Telemetry, n: &mut Network)
     add1(&mut t.utp_sack, u.sack);
     add1(&mut t.utp_burst_cap_hits, u.burst_cap_hits);
     add1(&mut t.utp_rx_drops, u.rx_drops);
+    add(&mut t.utp_rx_drops_by_reason, &u.rx_drops_by_reason);
     add1(&mut t.utp_malformed_closes, u.malformed_closes);
     t.utp_inflight_bytes_now = u.inflight_bytes_now;
     t.utp_inflight_bytes_peak = t.utp_inflight_bytes_peak.max(u.inflight_bytes_peak);

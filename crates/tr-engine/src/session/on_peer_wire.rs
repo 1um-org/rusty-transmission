@@ -8,7 +8,7 @@ use crate::bandwidth::{Direction, PeerKey};
 use crate::discovery::blocklist::Blocklist;
 use crate::disk::{ConfinedDir, cache::BlockCache};
 use crate::error::TorrentError;
-use crate::peer::pex::extract_pex_peers_counted;
+use crate::peer::pex::extract_pex_peers_with_utp_counted;
 use crate::peer::wire::ltep_state::CLIENT_REQUEST_LIMIT;
 use crate::peer::wire::piece_io::{PieceCounts, PieceStatus};
 use crate::peer::wire::{WireEvent, WireOptions};
@@ -159,7 +159,8 @@ impl PeerBook {
                 if !private && options.pex_enabled {
                     let mut added = 0u64;
                     let policy = control.manager.family_policy;
-                    let (found, blocked) = extract_pex_peers_counted(&pex, policy, input.blocklist);
+                    let (found, blocked) =
+                        extract_pex_peers_with_utp_counted(&pex, policy, input.blocklist);
                     control.manager.telemetry_mut().note_blocklist_hits(blocked);
                     for c in found {
                         let new = control.manager.add_candidate(
@@ -168,6 +169,13 @@ impl PeerBook {
                             PeerSource::Pex,
                             input.blocklist,
                         );
+                        if let Some(supports_utp) = c.supports_utp {
+                            control.manager.set_candidate_utp_capable(
+                                peer.connection.torrent,
+                                c.addr.socket_addr(),
+                                supports_utp,
+                            );
+                        }
                         added = added.saturating_add(u64::from(matches!(new, Ok(true))));
                     }
                     self.pex_peers = self.pex_peers.saturating_add(added);

@@ -44,7 +44,9 @@ impl PeerBook {
             .count() as u64
     }
     pub fn stamp_connected(&mut self, id: PeerConnectionId, now_ms: u64) {
+        self.last_now_ms = now_ms;
         if let Some(peer) = self.peers.get_mut(&id) {
+            self.connected_at_ms.insert(id, now_ms);
             (peer.wire.last_received_ms, peer.wire.last_sent_ms) = (now_ms, now_ms);
         }
     }
@@ -113,7 +115,8 @@ impl PeerBook {
     }
 
     /// Per-peer idle time (ms since last receive) for eviction scoring.
-    pub fn idle_scores(&self, now: u64) -> Vec<(PeerConnectionId, TorrentId, u64)> {
+    pub fn idle_scores(&mut self, now: u64) -> Vec<(PeerConnectionId, TorrentId, u64)> {
+        self.last_now_ms = now;
         self.peers
             .iter()
             .map(|(&id, p)| {
@@ -134,6 +137,7 @@ impl PeerBook {
         options: WireOptions,
         now: u64,
     ) -> Vec<PeerConnectionId> {
+        self.last_now_ms = now;
         let idle_ms = 4 * KEEPALIVE_INTERVAL.as_millis() as u64;
         let (mut idle, mut msgs, mut pending) = (Vec::new(), Vec::new(), Vec::new());
         let (mut timed_out, mut snubs) = (0u64, 0u64);

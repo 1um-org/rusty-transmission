@@ -49,6 +49,24 @@ pub struct PexPeerInfo {
     pub flags: u8,
 }
 
+impl PexPeerInfo {
+    /// Returns `Some(true)` if `PEX_FLAG_SUPPORTS_UTP` is set, `Some(false)` if other flags are
+    /// present without uTP, or `None` when `flags == 0` (no flags advertised).
+    pub const fn supports_utp(self) -> Option<bool> {
+        if self.flags == 0 {
+            None
+        } else {
+            Some((self.flags & PEX_FLAG_SUPPORTS_UTP) != 0)
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PexCandidate {
+    pub addr: PeerAddr,
+    pub supports_utp: Option<bool>,
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct PexPeerState {
     last_sent_ms: Option<i64>,
@@ -236,6 +254,23 @@ pub fn extract_pex_peers_counted(
     (out, blocked)
 }
 
+/// Like `extract_pex_peers_counted`, extracting per-candidate uTP capability from BEP 11 flags.
+pub fn extract_pex_peers_with_utp_counted(
+    pex: &UtPex,
+    policy: FamilyPolicy,
+    blocklist: &Blocklist,
+) -> (Vec<PexCandidate>, u64) {
+    let (peers, blocked) = extract_pex_peers_counted(pex, policy, blocklist);
+    let candidates = peers
+        .into_iter()
+        .map(|p| PexCandidate {
+            addr: p.addr,
+            supports_utp: p.supports_utp(),
+        })
+        .collect();
+    (candidates, blocked)
+}
+
 #[cfg(test)]
 mod counted_tests {
     use super::*;
@@ -261,5 +296,39 @@ mod counted_tests {
             1
         );
         Ok(())
+    }
+
+    #[test]
+    fn utp_flag_extraction_handles_advertised_and_zero_flags() {
+        let blocklist = Blocklist::new(false);
+        let peer = |ip: [u8; 4], flags| PexPeer {
+            addr: SocketAddr4 { ip, port: 6881 },
+            flags,
+        };
+        let pex = UtPex {
+            added: vec![
+                peer([9, 9, 9, 1], 0),
+                peer([9, 9, 9, 2], PEX_FLAG_IS_REACHABLE),
+                peer([9, 9, 9, 3], PEX_FLAG_IS_REACHABLE | PEX_FLAG_SUPPORTS_UTP),
+                peer([9, 9, 9, 4], PEX_FLAG_SUPPORTS_UTP),
+            ],
+            ..UtPex::default()
+        };
+        let (candidates, blocked) =
+            extract_pex_peers_with_utp_counted(&pex, FamilyPolicy::default(), &blocklist);
+        assert_eq!(blocked, 0);
+        let got: Vec<_> = candidates
+            .into_iter()
+            .map(|c| (c.addr.socket_addr(), c.supports_utp))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (SocketAddr::from(([9, 9, 9, 1], 6881)), None),
+                (SocketAddr::from(([9, 9, 9, 2], 6881)), Some(false)),
+                (SocketAddr::from(([9, 9, 9, 3], 6881)), Some(true)),
+                (SocketAddr::from(([9, 9, 9, 4], 6881)), Some(true)),
+            ]
+        );
     }
 }

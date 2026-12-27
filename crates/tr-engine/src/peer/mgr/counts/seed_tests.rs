@@ -137,3 +137,17 @@ fn inbound_drop_after_old_history_starts_the_short_hold() -> Result<(), EngineEr
     assert_eq!(m.next_dial_candidates(due, 8, 5, &bl).len(), 1);
     Ok(())
 }
+
+#[test]
+fn seed_cooldown_retained_across_rediscovery_and_reset_cleared_only_when_incomplete()
+-> Result<(), EngineError> {
+    let (mut m, bl, addr) = setup()?;
+    m.note_redundant_seed(TOR, addr, PeerDirection::Outbound, 100);
+    m.add_candidate(TOR, addr, PeerSource::Pex, &bl)?;
+    m.reset_candidates(TOR);
+    m.set_torrent_state(TOR, true, true);
+    assert!(m.next_dial_candidates(110, 8, 5, &bl).is_empty());
+    m.set_torrent_state(TOR, true, false);
+    assert_eq!(m.next_dial_candidates(110, 8, 5, &bl).len(), 1);
+    Ok(())
+}

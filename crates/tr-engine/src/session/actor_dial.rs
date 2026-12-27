@@ -1,6 +1,8 @@
 //! Establish outbound peer links and prime the peer-wire session.
 
 use std::io;
+use std::net::SocketAddr;
+use std::time::Duration;
 
 use tokio::time::{Instant, timeout_at};
 use tr_codec::{InfoHash, json::Value};
@@ -16,7 +18,8 @@ use crate::session::actor::actor_peer::actor_peer_pre::{post_tcp_dial, pre_hands
 use crate::session::listeners::{HANDSHAKE_TIMEOUT, UtpCmdErr};
 use crate::session::on_io::transport_prefs;
 use crate::spawner::DnsProcPool;
-use crate::stats::telemetry::DisconnectReason;
+use crate::stats::telemetry::{DisconnectReason, PreAdmissionRejectReason};
+use crate::torrent::TorrentId;
 
 #[path = "actor_dial_pieces.rs"]
 mod actor_dial_pieces;
@@ -38,8 +41,81 @@ use super::{Completion, SessionActor, accepts_wire, apply_utp_command, close_con
 
 /// Upper bound on uTP dials awaiting handshake, matching the outbound pending budget.
 const UTP_WAITING_CAP: usize = 32;
+/// Happy-Eyeballs delay before launching a staggered TCP dial while uTP SYN is still pending.
+const STAGGERED_TCP_DELAY: Duration = Duration::from_millis(300);
 
 impl SessionActor {
+    fn outbound_dial_conflict(
+        &self,
+        tid: Option<TorrentId>,
+        hash: InfoHash,
+        endpoint: SocketAddr,
+        allow_waiting_utp: bool,
+    ) -> Option<PreAdmissionRejectReason> {
+        let ip = endpoint.ip();
+        if tid.is_some_and(|id| self.network.manager.has_connected_ip(id, ip)) {
+            return Some(PreAdmissionRejectReason::DuplicateIp);
+        }
+        let key = (hash, endpoint);
+        let in_handshakes = self.network.handshakes.has_outbound(&key)
+            || self.network.handshakes.has_outbound_ip(hash, ip);
+        let in_waiting = !allow_waiting_utp
+            && self.network.dial.waiting.values().any(|&(h, p, _)| {
+                h == hash && (p.socket_addr() == endpoint || p.socket_addr().ip() == ip)
+            });
+        let in_proxy = self
+            .network
+            .dial
+            .in_flight_proxy
+            .iter()
+            .any(|&(h, a)| h == hash && (a == endpoint || a.ip() == ip));
+        (in_handshakes || in_waiting || in_proxy)
+            .then_some(PreAdmissionRejectReason::PendingDialRace)
+    }
+
+    pub(super) fn dial_staggered_utp_fallbacks(&mut self) {
+        if self.network.port.is_none()
+            || self.work.closing
+            || self.network.dial.proxy.is_some()
+            || self.network.handshakes.is_full_for(false)
+        {
+            return;
+        }
+        let (_, tcp_ok, _) = transport_prefs(&self.inbox.config.raw_settings);
+        if !tcp_ok {
+            return;
+        }
+        let due = self.network.handshakes.due_utp_staggered_dials(
+            &self.network.dial.waiting,
+            Instant::now(),
+            STAGGERED_TCP_DELAY,
+        );
+        let mono_secs = (self.now_utp() / 1000) as i64;
+        for (_id, hash, peer) in due {
+            let Some(tid) = self.inbox.state.torrents.id_by_hash(&hash) else {
+                continue;
+            };
+            if !self
+                .inbox
+                .state
+                .torrents
+                .torrents
+                .get(&tid)
+                .is_some_and(accepts_wire)
+            {
+                continue;
+            }
+            let ip = peer.socket_addr().ip();
+            if self.is_ip_blocked(ip) || self.network.strikes.is_banned(ip, mono_secs) {
+                self.network
+                    .manager
+                    .note_pre_admission_reject(PreAdmissionRejectReason::BannedOrBlocked);
+                continue;
+            }
+            let _ = self.dial_tcp_inner(peer, hash, None, true);
+        }
+    }
+
     pub(super) fn dial_peers(&mut self) {
         if self.network.port.is_none() {
             return;
@@ -47,6 +123,7 @@ impl SessionActor {
         let now = self.inbox.seams.clock.now_unix();
         self.drain_failed_dials();
         self.drain_handshake_retries();
+        self.dial_staggered_utp_fallbacks();
         if self.network.handshakes.is_full_for(false) {
             return;
         }
@@ -54,21 +131,30 @@ impl SessionActor {
         let (utp_ok, tcp_ok, utp_first) = transport_prefs(&self.inbox.config.raw_settings);
         let try_utp = utp_ok && self.network.dial.proxy.is_none();
         for (id, peer) in pick {
+            let endpoint = peer.socket_addr();
             let dialed = 'dial: {
                 let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
                     break 'dial false;
                 };
                 let hash = entry.torrent.info_hash;
-                let prefer_tcp = tcp_ok && self.prefers_tcp(peer.socket_addr(), now);
+                if let Some(reason) = self.outbound_dial_conflict(Some(id), hash, endpoint, false) {
+                    self.network.manager.note_pre_admission_reject(reason);
+                    break 'dial false;
+                }
+                let pex_no_utp =
+                    self.network.manager.candidate_utp_capable(id, endpoint) == Some(false);
+                let prefer_tcp = tcp_ok && (pex_no_utp || self.prefers_tcp(endpoint, now));
                 let (now_utp, net) = (self.now_utp(), &mut self.network);
                 let mut dial_utp = || {
                     if net.dial.waiting.len() >= UTP_WAITING_CAP {
                         return false;
                     }
-                    let Ok(conn) = net.utp.connect(peer.socket_addr(), now_utp) else {
+                    let Ok(conn) = net.utp.connect(endpoint, now_utp) else {
                         return false;
                     };
                     net.dial.waiting.insert(conn, (hash, peer, false));
+                    net.handshakes
+                        .note_utp_dial_started(conn, hash, peer, Instant::now());
                     true
                 };
                 if !prefer_tcp && utp_first && try_utp && dial_utp() {
@@ -83,7 +169,7 @@ impl SessionActor {
             };
             if !dialed {
                 let manager = &mut self.network.manager;
-                manager.undo_dial_attempt(id, peer.socket_addr(), now);
+                manager.undo_dial_attempt(id, endpoint, now);
             }
         }
     }
@@ -98,10 +184,25 @@ impl SessionActor {
         hash: InfoHash,
         plain_override: Option<bool>,
     ) -> Result<bool, EngineError> {
+        self.dial_tcp_inner(peer, hash, plain_override, false)
+    }
+
+    fn dial_tcp_inner(
+        &mut self,
+        peer: PeerAddr,
+        hash: InfoHash,
+        plain_override: Option<bool>,
+        allow_waiting_utp: bool,
+    ) -> Result<bool, EngineError> {
+        let endpoint = peer.socket_addr();
+        let tid = self.inbox.state.torrents.id_by_hash(&hash);
+        if let Some(reason) = self.outbound_dial_conflict(tid, hash, endpoint, allow_waiting_utp) {
+            self.network.manager.note_pre_admission_reject(reason);
+            return Ok(false);
+        }
         let deadline = Instant::now() + HANDSHAKE_TIMEOUT;
         let binds = self.network.discovery.policy.binds();
         let family = binds.family_policy();
-        let endpoint = peer.socket_addr();
         let attempt =
             super::actor_settings::handshake_attempt(peer, TransportKind::Tcp, Some(hash));
         if let Some(proxy) = self.network.dial.proxy.clone() {
@@ -261,6 +362,7 @@ impl SessionActor {
         let now = self.now_utp();
         for id in self.network.handshakes.take_closed_utp() {
             self.network.dial.waiting.remove(&id);
+            self.network.handshakes.clear_utp_dial(&id);
             close_conn(&mut self.network.utp, id, now);
         }
         let (_, tcp_ok, _) = transport_prefs(&self.inbox.config.raw_settings);
@@ -269,6 +371,7 @@ impl SessionActor {
             let from = retry.utp.map_or(TransportKind::Tcp, |_| TransportKind::Utp);
             if let Some(id) = retry.utp {
                 self.network.dial.waiting.remove(&id);
+                self.network.handshakes.clear_utp_dial(&id);
                 close_conn(&mut self.network.utp, id, now);
             }
             let (addr, tor) = (retry.peer.socket_addr(), &self.inbox.state.torrents);

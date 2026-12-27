@@ -13,9 +13,9 @@ use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::TorrentId;
 use crate::torrent::state::is_complete;
 
-pub(in crate::session::actor) const TCP_PREF_TTL_SEC: i64 = 30 * 60;
-const UTP_FAIL_THRESHOLD: u8 = 2;
-const UTP_PREF_CAP: usize = 1024;
+pub(in crate::session::actor) const TCP_PREF_TTL_SEC: i64 = 2 * 3600;
+const UTP_FAIL_THRESHOLD: u8 = 1;
+const UTP_PREF_CAP: usize = 4096;
 
 impl SessionActor {
     pub(in crate::session::actor) fn drain_handshake_feedback(&mut self) {
@@ -48,7 +48,7 @@ impl SessionActor {
             *e = (0, false, 0, 0);
         }
         (e.0, e.2) = (e.0.saturating_add(1), now);
-        if e.0 >= UTP_FAIL_THRESHOLD && e.1 {
+        if e.0 >= UTP_FAIL_THRESHOLD {
             e.3 = now.saturating_add(TCP_PREF_TTL_SEC);
         }
     }

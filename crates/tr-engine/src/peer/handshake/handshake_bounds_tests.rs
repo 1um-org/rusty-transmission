@@ -1,4 +1,5 @@
 use std::io;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex};
 use tr_codec::CodecError;
@@ -13,7 +14,8 @@ use super::{
 };
 use crate::peer::handshake::HandshakeError;
 use crate::peer::handshake::mse::{
-    DH_POOL_MAX_SIZE, DhKeyPair, DhPool, MseIo, RetryPlan, plan_reconnect,
+    DH_POOL_MAX_SIZE, DhKeyPair, DhPool, MSE_CRYPTO_CACHE_CAP, MSE_CRYPTO_TTL_SEC, MseCryptoCache,
+    MseIo, RetryPlan, is_connect_level_error, plan_reconnect,
 };
 use crate::peer::{PeerDirection, TransportKind};
 use crate::seams::RngMode;
@@ -220,44 +222,89 @@ fn utp_failed_timeout_only_and_reconnect_plans() -> TestResult {
         PeerDirection::Outbound,
         Some(t.info_hash),
     );
+    let eof = HandshakeError::Io(io::Error::from(io::ErrorKind::UnexpectedEof));
+    let codec = HandshakeError::Codec(CodecError::Invalid("bad mse".into()));
+    let io_other = HandshakeError::Io(io::Error::other("other"));
+    for err in [&eof, &codec, &io_other] {
+        assert!(!is_connect_level_error(err));
+        assert_eq!(
+            plan_reconnect(
+                tcp_out,
+                EncryptionMode::EncryptionPreferred,
+                false,
+                err,
+                &mut m
+            ),
+            Some(RetryPlan::RetryPlain {
+                transport: TransportKind::Tcp
+            })
+        );
+    }
+
+    let connect_kinds = [
+        io::ErrorKind::ConnectionRefused,
+        io::ErrorKind::ConnectionReset,
+        io::ErrorKind::ConnectionAborted,
+        io::ErrorKind::NotConnected,
+        io::ErrorKind::AddrNotAvailable,
+        io::ErrorKind::NetworkUnreachable,
+        io::ErrorKind::HostUnreachable,
+        io::ErrorKind::TimedOut,
+    ];
+    for kind in connect_kinds {
+        let err = HandshakeError::Io(io::Error::from(kind));
+        assert!(
+            is_connect_level_error(&err),
+            "expected connect-level: {kind:?}"
+        );
+        assert_eq!(
+            plan_reconnect(
+                tcp_out,
+                EncryptionMode::EncryptionPreferred,
+                false,
+                &err,
+                &mut m
+            ),
+            None,
+            "expected no plain retry on {kind:?}"
+        );
+    }
+    assert!(is_connect_level_error(&HandshakeError::Timeout));
     assert_eq!(
         plan_reconnect(
             tcp_out,
             EncryptionMode::EncryptionPreferred,
             false,
-            &reset,
+            &HandshakeError::Timeout,
             &mut m
         ),
-        Some(RetryPlan::RetryPlain {
-            transport: TransportKind::Tcp
-        })
+        None
     );
+
     assert_eq!(
         plan_reconnect(
             tcp_out,
             EncryptionMode::EncryptionPreferred,
             true,
-            &reset,
+            &eof,
             &mut m
         ),
         None
     );
     assert_eq!(
-        plan_reconnect(
-            tcp_out,
-            EncryptionMode::ClearPreferred,
-            true,
-            &reset,
-            &mut m
-        ),
+        plan_reconnect(tcp_out, EncryptionMode::ClearPreferred, true, &eof, &mut m),
+        None
+    );
+    assert_eq!(
+        plan_reconnect(tcp_out, EncryptionMode::ClearPreferred, false, &eof, &mut m),
         None
     );
     assert_eq!(
         plan_reconnect(
             tcp_out,
-            EncryptionMode::ClearPreferred,
+            EncryptionMode::EncryptionRequired,
             false,
-            &reset,
+            &eof,
             &mut m
         ),
         None
@@ -266,21 +313,55 @@ fn utp_failed_timeout_only_and_reconnect_plans() -> TestResult {
         plan_reconnect(
             tcp_out,
             EncryptionMode::EncryptionRequired,
-            false,
-            &reset,
-            &mut m
-        ),
-        None
-    );
-    assert_eq!(
-        plan_reconnect(
-            tcp_out,
-            EncryptionMode::EncryptionRequired,
             true,
-            &reset,
+            &eof,
             &mut m
         ),
         None
     );
     Ok(())
+}
+
+#[test]
+fn mse_crypto_cache_ttl_expiration_and_capacity() {
+    let mut cache = MseCryptoCache::default();
+    let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 6881);
+    assert_eq!(cache.prefers_plain(addr, 1_000), None);
+    assert!(cache.is_empty());
+
+    cache.record_outcome(addr, true, 1_000);
+    assert_eq!(cache.len(), 1);
+    assert_eq!(cache.prefers_plain(addr, 1_000), Some(true));
+    assert_eq!(
+        cache.prefers_plain(addr, 1_000 + MSE_CRYPTO_TTL_SEC - 1),
+        Some(true)
+    );
+    assert_eq!(cache.prefers_plain(addr, 1_000 + MSE_CRYPTO_TTL_SEC), None);
+
+    // Overwriting refreshes TTL and flips preference.
+    cache.record_outcome(addr, false, 2_000);
+    assert_eq!(
+        cache.prefers_plain(addr, 1_000 + MSE_CRYPTO_TTL_SEC),
+        Some(false)
+    );
+    cache.clear_expired(2_000 + MSE_CRYPTO_TTL_SEC - 1);
+    assert_eq!(cache.len(), 1);
+    cache.clear_expired(2_000 + MSE_CRYPTO_TTL_SEC);
+    assert!(cache.is_empty());
+
+    for i in 0..MSE_CRYPTO_CACHE_CAP {
+        let port = u16::try_from(10_000 + (i % 50_000)).unwrap_or(10_000);
+        let oct2 = u8::try_from((i >> 8) & 0xff).unwrap_or(0);
+        let oct3 = u8::try_from(i & 0xff).unwrap_or(0);
+        let a = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, oct2, oct3, 1)), port);
+        cache.record_outcome(a, i % 2 == 0, 5_000 + i as i64);
+    }
+    assert_eq!(cache.len(), MSE_CRYPTO_CACHE_CAP);
+    let extra = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 250, 250, 2)), 51413);
+    cache.record_outcome(extra, true, 5_000 + MSE_CRYPTO_CACHE_CAP as i64);
+    assert_eq!(cache.len(), MSE_CRYPTO_CACHE_CAP);
+    assert_eq!(
+        cache.prefers_plain(extra, 5_000 + MSE_CRYPTO_CACHE_CAP as i64),
+        Some(true)
+    );
 }

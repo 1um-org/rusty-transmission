@@ -7,7 +7,7 @@ use tokio::time::{Instant, timeout_at};
 
 use super::actor_peer_catalog::HandshakeContext;
 use crate::error::EngineError;
-use crate::peer::handshake::HandshakeAttempt;
+use crate::peer::handshake::{HandshakeAttempt, HandshakeError};
 use crate::peer::io::PeerTransport;
 use crate::peer::mgr::DialOutcome;
 use crate::peer::utp::UtpConnectionId;
@@ -30,19 +30,45 @@ impl fmt::Display for PreHandshake {
 impl Error for PreHandshake {}
 
 #[derive(Debug)]
-struct PostTcpDial(String);
+struct PostTcpDial {
+    source: EngineError,
+    plain: bool,
+}
 
 impl fmt::Display for PostTcpDial {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        fmt::Display::fmt(&self.source, f)
     }
 }
 
-impl Error for PostTcpDial {}
+impl Error for PostTcpDial {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(&self.source)
+    }
+}
+
+#[derive(Debug)]
+struct HandshakeFailureTag {
+    source: HandshakeError,
+    plain: bool,
+}
+
+impl fmt::Display for HandshakeFailureTag {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.source, f)
+    }
+}
+
+impl Error for HandshakeFailureTag {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(&self.source)
+    }
+}
 
 fn error_kind(error: &EngineError) -> io::ErrorKind {
     match error {
         EngineError::Io(e) => e.kind(),
+        EngineError::Codec(_) => io::ErrorKind::InvalidData,
         _ => io::ErrorKind::Other,
     }
 }
@@ -71,10 +97,66 @@ pub(in crate::session::actor) fn pre_handshake_tcp_dial(error: EngineError) -> E
     ))
 }
 
+/// Wraps a [`HandshakeError`] preserving its `io::ErrorKind`, source error, and plaintext mode.
+pub(in crate::session::actor) fn handshake_error_with_mode(
+    error: HandshakeError,
+    plain: bool,
+) -> EngineError {
+    let kind = match &error {
+        HandshakeError::Timeout => io::ErrorKind::TimedOut,
+        HandshakeError::Io(e) => e.kind(),
+        HandshakeError::Codec(_)
+        | HandshakeError::WrongTorrent
+        | HandshakeError::SelfConnection
+        | HandshakeError::UnknownTorrent => io::ErrorKind::InvalidData,
+        HandshakeError::Capacity => io::ErrorKind::Other,
+    };
+    EngineError::Io(io::Error::new(
+        kind,
+        HandshakeFailureTag {
+            source: error,
+            plain,
+        },
+    ))
+}
+
 /// Tags a handshake failure that happened after an outbound TCP/proxy dial succeeded.
 pub(in crate::session::actor) fn post_tcp_dial(error: EngineError) -> EngineError {
+    let plain = is_plain_handshake_error(&error);
+    post_tcp_dial_with_mode(error, plain)
+}
+
+/// Tags a post-dial TCP handshake failure with an explicit plaintext vs MSE mode flag.
+pub(in crate::session::actor) fn post_tcp_dial_with_mode(
+    error: EngineError,
+    plain: bool,
+) -> EngineError {
     let kind = error_kind(&error);
-    EngineError::Io(io::Error::new(kind, PostTcpDial(error.to_string())))
+    EngineError::Io(io::Error::new(
+        kind,
+        PostTcpDial {
+            source: error,
+            plain,
+        },
+    ))
+}
+
+/// Returns `true` when `error` was tagged as originating in a plaintext handshake attempt.
+pub(in crate::session::actor) fn is_plain_handshake_error(error: &EngineError) -> bool {
+    let EngineError::Io(e) = error else {
+        return false;
+    };
+    let mut cur: Option<&(dyn Error + 'static)> = e.get_ref().map(|r| r as &(dyn Error + 'static));
+    while let Some(src) = cur {
+        if let Some(post) = src.downcast_ref::<PostTcpDial>() {
+            return post.plain;
+        }
+        if let Some(tag) = src.downcast_ref::<HandshakeFailureTag>() {
+            return tag.plain;
+        }
+        cur = src.source();
+    }
+    false
 }
 
 pub(in crate::session::actor) fn is_pre_handshake(error: &EngineError) -> bool {
@@ -158,5 +240,38 @@ mod tests {
         let eof = EngineError::from(io::Error::from(io::ErrorKind::UnexpectedEof));
         assert!(!is_pre_handshake(&eof) && tcp_dial_outcome(&eof).is_none());
         assert!(!is_pre_handshake(&EngineError::ConfigCorrupt));
+
+        let plain_eof = handshake_error_with_mode(
+            HandshakeError::Io(io::Error::from(io::ErrorKind::UnexpectedEof)),
+            true,
+        );
+        assert!(is_plain_handshake_error(&plain_eof));
+        let wrapped_plain = post_tcp_dial(plain_eof);
+        assert!(is_plain_handshake_error(&wrapped_plain));
+        assert_eq!(tcp_dial_outcome(&wrapped_plain), Some(DialOutcome::Ok));
+        assert_eq!(
+            crate::peer::handshake::mse::MseCounts::classify_error(&wrapped_plain),
+            crate::stats::telemetry::HandshakeFailReason::Eof
+        );
+
+        let mse_proto = post_tcp_dial(handshake_error_with_mode(
+            HandshakeError::Codec(tr_codec::CodecError::Invalid("bad".into())),
+            false,
+        ));
+        assert!(!is_plain_handshake_error(&mse_proto));
+        assert_eq!(
+            crate::peer::handshake::mse::MseCounts::classify_error(&mse_proto),
+            crate::stats::telemetry::HandshakeFailReason::Protocol
+        );
+
+        let explicit_plain = post_tcp_dial_with_mode(
+            EngineError::from(io::Error::from(io::ErrorKind::TimedOut)),
+            true,
+        );
+        assert!(is_plain_handshake_error(&explicit_plain));
+        assert_eq!(
+            crate::peer::handshake::mse::MseCounts::classify_error(&explicit_plain),
+            crate::stats::telemetry::HandshakeFailReason::Timeout
+        );
     }
 }

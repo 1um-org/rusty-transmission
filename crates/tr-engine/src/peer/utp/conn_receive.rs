@@ -104,8 +104,12 @@ impl Connection {
                 Bytes::copy_from_slice(packet.payload)
             };
             let inserted = self.rx.insert_bytes(header.seq, payload, fin, room);
-            let dropped = wanted && inserted == Insert::Dropped;
-            tel.rx_drops = tel.rx_drops.saturating_add(u64::from(dropped));
+            if wanted && let Insert::Dropped(reason) = inserted {
+                tel.rx_drops = tel.rx_drops.saturating_add(1);
+                if let Some(slot) = tel.rx_drops_by_reason.get_mut(reason.index()) {
+                    *slot = slot.saturating_add(1);
+                }
+            }
             self.ack_pending = true;
             if self.rx.ended() && self.phase == Phase::Established {
                 self.phase = Phase::Closing(None);

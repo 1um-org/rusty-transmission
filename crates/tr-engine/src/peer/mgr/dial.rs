@@ -10,16 +10,29 @@ use super::{Candidate, INBOUND_RESERVE_PCT, PeerManager, SwarmState, addr_ok, ha
 use crate::discovery::blocklist::Blocklist;
 use crate::error::EngineError;
 use crate::peer::{PeerAddr, PeerConnectionId, PeerDirection};
+use crate::stats::telemetry::RedialReason;
 use crate::torrent::TorrentId;
 
 pub const MAX_DIALS_PER_IP: usize = 4;
 const MAX_SWARMS_PER_PULSE: usize = 64;
 const DIAL_BACKOFF_STEPS_SEC: [i64; 5] = [10, 60, 5 * 60, 15 * 60, 60 * 60];
+const SHORT_SESSION_BACKOFF_STEPS_SEC: [i64; 6] = [10, 30, 120, 600, 1800, 3600];
+const SHORT_SESSION_USEFUL_DURATION_MS: u64 = 30_000;
+const SHORT_SESSION_BACKOFF_CAP: usize = 1024;
+const SHORT_SESSION_BACKOFF_STALE_SEC: i64 = 2 * 3600;
 const REPEATED_FAIL_COOLDOWN_COUNT: u8 = 3;
 pub const SEED_COOLDOWN_MIN_SEC: i64 = 5 * 60;
 pub const SEED_COOLDOWN_MAX_SEC: i64 = 15 * 60;
 pub const SEED_COOLDOWN_REPEAT_SEC: i64 = 30 * 60;
 const SEED_COOLDOWN_CAP: usize = 512;
+
+fn short_session_backoff_sec(hits: u8) -> i64 {
+    let idx = usize::from(hits.saturating_sub(1));
+    SHORT_SESSION_BACKOFF_STEPS_SEC
+        .get(idx)
+        .copied()
+        .unwrap_or(3600)
+}
 
 fn dial_retry_sec(min_retry: i64, fail_count: u8, timed_out: bool) -> i64 {
     let min_fails = if timed_out {
@@ -76,10 +89,52 @@ impl PeerManager {
     }
 
     pub fn record_dial_timeout(&mut self, tor: TorrentId, addr: SocketAddr, now_sec: i64) {
+        self.last_now_sec = Some(now_sec);
         if let Some(c) = cand_mut(&mut self.swarms, tor, addr) {
             (c.fail_count, c.last_attempt_sec, c.timed_out) =
                 (c.fail_count.saturating_add(1), now_sec, true);
         }
+    }
+
+    pub fn record_session_end(
+        &mut self,
+        tor: TorrentId,
+        addr: SocketAddr,
+        duration_ms: u64,
+        useful_bytes: u64,
+    ) {
+        self.tele.record_session_duration(duration_ms);
+        let Some(s) = self.swarms.get_mut(&tor) else {
+            return;
+        };
+        if useful_bytes > 0 || duration_ms >= SHORT_SESSION_USEFUL_DURATION_MS {
+            if let Some(c) = s.candidates.get_mut(&addr) {
+                (c.fail_count, c.timed_out) = (0, false);
+            }
+            s.short_session_backoff.remove(&addr);
+            return;
+        }
+        if let Some(now_sec) = self.last_now_sec
+            && s.short_session_backoff.len() >= SHORT_SESSION_BACKOFF_CAP
+            && !s.short_session_backoff.contains_key(&addr)
+        {
+            s.short_session_backoff.retain(|_, &mut (_, until)| {
+                until.is_none_or(|u| now_sec.saturating_sub(u) <= SHORT_SESSION_BACKOFF_STALE_SEC)
+            });
+            if s.short_session_backoff.len() >= SHORT_SESSION_BACKOFF_CAP
+                && let Some((&old, _)) = s.short_session_backoff.iter().min_by_key(|(_, (_, u))| *u)
+            {
+                s.short_session_backoff.remove(&old);
+            }
+        }
+        let hits = s
+            .short_session_backoff
+            .get(&addr)
+            .map_or(0u8, |&(h, _)| h)
+            .saturating_add(1);
+        let step = short_session_backoff_sec(hits);
+        let until = self.last_now_sec.map(|now| now.saturating_add(step));
+        s.short_session_backoff.insert(addr, (hits, until));
     }
 
     pub fn undo_dial_attempt(&mut self, tor: TorrentId, addr: SocketAddr, stamped_sec: i64) {
@@ -90,6 +145,9 @@ impl PeerManager {
             && c.last_attempt_sec == stamped_sec
         {
             c.last_attempt_sec = 0;
+            if let Some((_, reason)) = c.last_redial.take_if(|(stamp, _)| *stamp == stamped_sec) {
+                self.tele.undo_redial(reason);
+            }
         }
         if let Some(cd) = s.seed_cooldowns.get_mut(&addr)
             && let Some(repeat) = cd.undo_retry(stamped_sec)
@@ -105,6 +163,7 @@ impl PeerManager {
         dir: PeerDirection,
         now: i64,
     ) {
+        self.last_now_sec = Some(now);
         self.tele.note_redundant_seed_disconnect();
         let Some(s) = self.swarms.get_mut(&tor).filter(|s| s.is_done) else {
             return;
@@ -164,6 +223,7 @@ impl PeerManager {
         bl: &Blocklist,
         mut exclude: impl FnMut(TorrentId, SocketAddr) -> bool,
     ) -> Vec<(TorrentId, PeerAddr, u32)> {
+        self.last_now_sec = Some(now_sec);
         let cap = (self.global_limit * INBOUND_RESERVE_PCT) / 100;
         let budget = max_dials.min(cap.saturating_sub(self.by_conn.len()));
         if budget == 0 || self.need_peers.is_empty() {
@@ -184,6 +244,13 @@ impl PeerManager {
             if !s.is_running || s.connected.len() >= s.peer_limit {
                 continue;
             }
+            s.short_session_backoff
+                .retain(|_, &mut (hits, ref mut until)| {
+                    let target = *until.get_or_insert_with(|| {
+                        now_sec.saturating_add(short_session_backoff_sec(hits))
+                    });
+                    now_sec.saturating_sub(target) <= SHORT_SESSION_BACKOFF_STALE_SEC
+                });
             let (mut last, mut found) = (None, 0usize);
             for (&a, c) in rotated(&s.candidates, s.dial_cursor) {
                 last = Some(a);
@@ -192,10 +259,19 @@ impl PeerManager {
                     .seed_cooldowns
                     .get(&a)
                     .is_some_and(|cd| now_sec < cd.until);
+                let short_cooled = s
+                    .short_session_backoff
+                    .get(&a)
+                    .and_then(|&(_, u)| u)
+                    .is_some_and(|u| now_sec < u);
                 let due =
                     c.last_attempt_sec == 0 || now_sec.saturating_sub(c.last_attempt_sec) >= retry;
-                let ok =
-                    !c.banned && !cooled && due && !exclude(tor, a) && addr_ok(c.addr, policy, bl);
+                let ok = !c.banned
+                    && !cooled
+                    && !short_cooled
+                    && due
+                    && !exclude(tor, a)
+                    && addr_ok(c.addr, policy, bl);
                 if ok && !has_ip(s, a.ip()) {
                     scored.push((c.last_attempt_sec, Reverse(c.priority), tor, c.addr));
                     found += 1;
@@ -222,8 +298,24 @@ impl PeerManager {
             if let Some(s) = self.swarms.get_mut(&tor)
                 && s.connected.len() + *count < s.peer_limit
             {
+                let seed_active = s
+                    .seed_cooldowns
+                    .get(&sock)
+                    .is_some_and(|cd| !cd.stale(now_sec));
+                let short_active = s.short_session_backoff.contains_key(&sock);
                 if let Some(c) = s.candidates.get_mut(&sock) {
+                    let reason = if seed_active {
+                        RedialReason::RedundantSeedRetry
+                    } else if short_active {
+                        RedialReason::ShortSessionBackoff
+                    } else if c.last_attempt_sec != 0 || c.fail_count > 0 || c.timed_out {
+                        RedialReason::DialRetry
+                    } else {
+                        RedialReason::Fresh
+                    };
+                    self.tele.record_redial(reason);
                     c.last_attempt_sec = now_sec;
+                    c.last_redial = Some((now_sec, reason));
                 }
                 if s.seed_cooldowns
                     .get(&sock)
