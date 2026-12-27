@@ -11,9 +11,10 @@
 //! missing or unreadable file (older sidecars, no sidecar) skips the check.
 
 use std::fmt;
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::{self, Read as _};
 use std::num::NonZeroU16;
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -54,9 +55,23 @@ impl fmt::Display for Problem {
     }
 }
 
+fn open_regular(path: &Path) -> io::Result<File> {
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(nix::libc::O_NONBLOCK)
+        .open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "not a regular file",
+        ));
+    }
+    Ok(file)
+}
+
 fn read(path: &Path) -> Result<NonZeroU16, Problem> {
     let mut bytes = Vec::new();
-    File::open(path)
+    open_regular(path)
         .and_then(|file| file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes))
         .map_err(|error| match error.kind() {
             io::ErrorKind::NotFound => Problem::Missing,
@@ -85,7 +100,7 @@ fn own_netns() -> Option<String> {
 /// The sidecar's namespace id; `None` when the file is missing, unreadable or empty.
 fn read_netns(path: &Path) -> Option<String> {
     let mut bytes = Vec::new();
-    File::open(path)
+    open_regular(path)
         .and_then(|file| file.take(MAX_BYTES as u64).read_to_end(&mut bytes))
         .ok()?;
     let text = String::from_utf8_lossy(&bytes);

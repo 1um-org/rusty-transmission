@@ -4,6 +4,7 @@ use std::backtrace::Backtrace;
 use std::fmt::Write as _;
 use std::fs::OpenOptions;
 use std::io::{self, Write as _};
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::panic::PanicHookInfo;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -55,7 +56,11 @@ fn write_report(info: &PanicHookInfo<'_>, logfile: Option<&Path>) {
     // Every I/O error is ignored on purpose: the hook must never panic again.
     let _ = io::stderr().write_all(report.as_bytes());
     if let Some(path) = logfile
-        && let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path)
+        && let Ok(mut file) = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .open(path)
     {
         let _ = file.write_all(report.as_bytes());
         let _ = file.flush();

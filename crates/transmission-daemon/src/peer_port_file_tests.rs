@@ -72,6 +72,25 @@ fn read_parses_the_sidecar_format_and_rejects_bad_values() -> TestResult {
 }
 
 #[test]
+fn port_fifo_is_unreadable_without_blocking() -> TestResult {
+    crate::exit_reason::check_fifo_in_subprocess(
+        "peer_port_file::tests::port_fifo_is_unreadable_without_blocking",
+        "forwarded_port",
+        |path| assert!(matches!(read(path), Err(Problem::Unreadable(_)))),
+    )
+}
+
+#[test]
+fn port_symlink_to_regular_file_is_read() -> TestResult {
+    let dir = TempDir::new("symlink")?;
+    let target = dir.0.join("target");
+    fs::write(&target, "51820\n")?;
+    std::os::unix::fs::symlink(target, dir.port_file())?;
+    assert_eq!(read(&dir.port_file()), Ok(port(51820)?));
+    Ok(())
+}
+
+#[test]
 fn startup_file_overrides_env_and_persisted_settings() -> TestResult {
     let dir = TempDir::new("startup")?;
     fs::write(dir.0.join("settings.json"), br#"{"peer-port": 40000}"#)?;

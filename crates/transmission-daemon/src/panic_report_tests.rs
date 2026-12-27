@@ -2,6 +2,41 @@ use std::path::Path;
 
 use crate::panic_report::{ReportParts, format_report, load_base};
 
+#[test]
+fn panic_report_creates_private_logfile() -> Result<(), Box<dyn std::error::Error>> {
+    use nix::sys::stat::{Mode, umask};
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::process::Command;
+
+    const PREFIX: &str = "tr-panic-test-private-log";
+    let cwd = std::env::current_dir()?;
+    if cwd
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with(PREFIX))
+    {
+        umask(Mode::empty());
+        crate::panic_report::install(Some(cwd.join("daemon.log")));
+        assert!(std::hint::black_box(false), "panic-report mode test");
+        return Ok(());
+    }
+
+    let dir = crate::temp_root::unique_temp_root(PREFIX);
+    fs::create_dir(&dir)?;
+    let output = Command::new(std::env::current_exe()?)
+        .args([
+            "panic_report_tests::panic_report_creates_private_logfile",
+            "--exact",
+        ])
+        .current_dir(&dir)
+        .output()?;
+    let metadata = fs::metadata(dir.join("daemon.log"));
+    fs::remove_dir_all(dir)?;
+    assert!(!output.status.success());
+    assert_eq!(metadata?.permissions().mode() & 0o777, 0o600);
+    Ok(())
+}
+
 const EXE: &str = "/usr/local/bin/transmission-daemon";
 
 fn parts(load_base: Option<u64>) -> ReportParts<'static> {

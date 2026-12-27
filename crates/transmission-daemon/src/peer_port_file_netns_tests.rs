@@ -53,6 +53,26 @@ fn read_netns_trims_and_treats_missing_or_empty_as_unknown() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn netns_symlink_to_regular_file_is_read() -> TestResult {
+    let dir = TempDir::new("symlink")?;
+    let target = dir.0.join("target");
+    fs::write(&target, OURS)?;
+    let path = dir.0.join(NETNS_FILE);
+    std::os::unix::fs::symlink(target, &path)?;
+    assert_eq!(read_netns(&path).as_deref(), Some(OURS));
+    Ok(())
+}
+
+#[test]
+fn netns_fifo_is_ignored_without_blocking() -> TestResult {
+    crate::exit_reason::check_fifo_in_subprocess(
+        "peer_port_file::netns_tests::netns_fifo_is_ignored_without_blocking",
+        NETNS_FILE,
+        |path| assert_eq!(read_netns(path), None),
+    )
+}
+
 #[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn mismatch_fails_only_after_consecutive_polls_and_a_match_resets() -> TestResult {
     let dir = TempDir::new("mismatch")?;
