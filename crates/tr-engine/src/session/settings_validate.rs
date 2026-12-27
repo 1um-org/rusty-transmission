@@ -8,64 +8,6 @@ use tr_codec::settings_schema::{SettingType, SettingsSchema};
 
 use crate::error::EngineError;
 
-pub const WRITABLE_KEYS: [&str; 55] = [
-    "alt_speed_down",
-    "alt_speed_enabled",
-    "alt_speed_time_begin",
-    "alt_speed_time_day",
-    "alt_speed_time_enabled",
-    "alt_speed_time_end",
-    "alt_speed_up",
-    "anti_brute_force_enabled",
-    "anti_brute_force_threshold",
-    "blocklist_enabled",
-    "blocklist_url",
-    "cache_size_mib",
-    "default_trackers",
-    "dht_enabled",
-    "download_dir",
-    "download_queue_enabled",
-    "download_queue_size",
-    "encryption",
-    "idle_seeding_limit",
-    "idle_seeding_limit_enabled",
-    "incomplete_dir",
-    "incomplete_dir_enabled",
-    "lpd_enabled",
-    "peer_limit_global",
-    "peer_limit_per_torrent",
-    "peer_port",
-    "peer_port_random_on_start",
-    "pex_enabled",
-    "port_forwarding_enabled",
-    "preallocation",
-    "preferred_transports",
-    "queue_stalled_enabled",
-    "queue_stalled_minutes",
-    "rename_partial_files",
-    "reqq",
-    "seed_ratio_limit",
-    "seed_ratio_limited",
-    "seed_queue_enabled",
-    "seed_queue_size",
-    "scrape_paused_torrents_enabled",
-    "sequential_download",
-    "speed_limit_down",
-    "speed_limit_down_enabled",
-    "speed_limit_up",
-    "speed_limit_up_enabled",
-    "start_added_torrents",
-    "trash_original_torrent_files",
-    "upload_slots_per_torrent",
-    "utp_enabled",
-    "script_torrent_added_enabled",
-    "script_torrent_added_filename",
-    "script_torrent_done_enabled",
-    "script_torrent_done_filename",
-    "script_torrent_done_seeding_enabled",
-    "script_torrent_done_seeding_filename",
-];
-
 pub(super) const LOCKED: [&str; 10] = [
     "dht_enabled",
     "lpd_enabled",
@@ -120,4 +62,49 @@ pub(super) fn validate(key: &str, value: &Value) -> bool {
 
 pub(super) fn invalid(key: &str) -> EngineError {
     CodecError::Invalid(format!("invalid value for {key}")).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use tr_codec::json::Value;
+    use tr_codec::rpc_types::SESSION_GET_KEYS;
+    use tr_codec::settings_schema::SettingsSchema;
+
+    use super::validate;
+    use crate::session::settings::is_writable;
+
+    /// `prepare` renames these wire keys before validating them.
+    fn stored_key(name: &str) -> &str {
+        match name {
+            "seed_ratio_limit" => "ratio_limit",
+            "seed_ratio_limited" => "ratio_limit_enabled",
+            key => key,
+        }
+    }
+
+    #[test]
+    fn settings_every_writable_key_has_schema_and_rejects_object_values() {
+        for spec in SESSION_GET_KEYS.iter().filter(|s| s.writable) {
+            let key = stored_key(spec.name);
+            assert!(
+                SettingsSchema::canonical().lookup(key).is_some(),
+                "writable key {} has no schema entry, so validate would reject it silently",
+                spec.name
+            );
+            assert!(
+                !validate(key, &Value::Object(Default::default())),
+                "writable key {} accepted an object value",
+                spec.name
+            );
+        }
+    }
+
+    #[test]
+    fn settings_writability_comes_from_session_key_table() {
+        assert!(is_writable("alt_speed_down"));
+        assert!(is_writable("seed_ratio_limit"));
+        assert!(!is_writable("blocklist_size"));
+        assert!(!is_writable("rpc_version"));
+        assert!(!is_writable("not_a_session_key"));
+    }
 }

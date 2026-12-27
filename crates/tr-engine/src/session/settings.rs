@@ -7,6 +7,7 @@ use tr_codec::compat::{Style, convert_incoming, convert_outgoing};
 use tr_codec::json::Value;
 use tr_codec::json::state_files::encode_settings;
 use tr_codec::metainfo::AnnounceList;
+use tr_codec::rpc_types::lookup_session_key;
 
 use crate::bandwidth::{AltSpeedSettings, Direction, Limits};
 use crate::disk::lock::{ConfigLock, write_settings_atomic};
@@ -16,7 +17,6 @@ use crate::session::{EngineConfig, init::StartupState};
 use crate::torrent::TorrentId;
 use crate::torrent::queue::QueueConfig;
 
-pub use settings_validate::WRITABLE_KEYS;
 use settings_validate::{LOCKED, invalid, validate};
 
 #[path = "settings_validate.rs"]
@@ -43,7 +43,7 @@ pub fn prepare(config: &EngineConfig, patch: &Value) -> Result<SettingsChange, E
     }
     let (mut rebind, mut network) = (false, false);
     for (name, value) in patch {
-        if !WRITABLE_KEYS.contains(&name.as_str()) {
+        if !is_writable(name) {
             continue;
         }
         let key = match name.as_str() {
@@ -95,6 +95,11 @@ pub fn prepare(config: &EngineConfig, patch: &Value) -> Result<SettingsChange, E
         rebind,
         network_flags_changed: network,
     })
+}
+
+/// Single writability source: the RPC session key table in `tr-codec`.
+fn is_writable(name: &str) -> bool {
+    lookup_session_key(name).is_some_and(|k| k.writable)
 }
 
 const NETWORK_KEYS: [&str; 6] = [
