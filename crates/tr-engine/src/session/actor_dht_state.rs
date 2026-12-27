@@ -166,7 +166,7 @@ impl SessionActor {
         if !want {
             (self.network.local.dht_sweeping, self.network.dht_cursor) = (false, None);
         } else if needs_sweep && !self.network.local.dht_sweeping {
-            (self.network.dht_cursor, self.network.local.dht_sweeping) = (None, true);
+            self.start_dht_sweep();
         }
     }
 }
@@ -176,9 +176,12 @@ mod tests {
     use std::time::Duration;
 
     use tr_codec::metainfo::{AnnounceList, MagnetMetainfo};
+    use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcReply};
     use tr_codec::{InfoHash, Port, json::Value};
 
+    use crate::net::udp_mux::UdpTx;
     use crate::seams::{ManualClock, PrivacyProfile};
+    use crate::session::actor::SessionActor;
     use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
     use crate::session::listeners::dht_event_channel;
     use crate::session::on_peer::PeerBook;
@@ -323,6 +326,144 @@ mod tests {
             .filter(|h| !a.network.local.dht_due.contains_key(*h))
             .count();
         assert_eq!(missed, 0, "torrents never announced");
+        a.network.discovery.dht = None;
+        tokio::join!(a.network.tasks.shutdown(), a.work.tasks.shutdown());
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn dht_announces_refused_by_queue_and_search_table_are_retried() -> TestResult {
+        const TORRENTS: u32 = 1_100;
+        const SEARCH_SLOTS: usize = 1_024;
+        let clock = ManualClock::new(1_000_000);
+        let (mut a, tmp) = make_actor(&clock, "dht-admit")?;
+        let prof = PrivacyProfile::VpnNetns;
+        a.inbox.config.profile = prof;
+        let ((udp, mut queue), (peers, events), dns) =
+            (UdpTx::channel(), dht_event_channel(), a.network.dns.clone());
+        let (dir, seams, tasks) = (
+            &a.inbox.state.dirs.config,
+            &a.inbox.seams,
+            &mut a.network.tasks,
+        );
+        let (policy, dht) = PeerBook::start_test_dht(
+            prof, "0.0.0.0", 300, dir, seams, udp, peers, tasks, dns, true,
+        )?;
+        (a.network.discovery.policy, a.network.discovery.dht) = (policy, Some(dht.clone()));
+        (a.network.dht, a.network.port) = (events, Some(Port::new(51413)?));
+        let remote = "127.0.0.1:7001".parse()?;
+        dht.add_node(remote);
+        for _ in 0..2 {
+            let packet = queue.recv().await.ok_or("boot")?;
+            let reply = KrpcMessage {
+                tid: KrpcMessage::decode(&packet.payload)?.tid,
+                body: KrpcBody::Reply(KrpcReply {
+                    id: [42; 20],
+                    ..Default::default()
+                }),
+            };
+            dht.handle_packet(remote, reply.encode()?);
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+        for i in 0..TORRENTS {
+            let mut bytes = [9; 20];
+            bytes[..4].copy_from_slice(&i.to_be_bytes());
+            let params = PeerBook::add_params(InfoHash::from_bytes(bytes), None, &dl, 1_000);
+            let _ = a.inbox.state.torrents.add(params)?;
+        }
+        let admitted = |a: &SessionActor| {
+            let local = &a.network.local;
+            local.dht_due.len() - local.dht_admit.failures.len() - local.dht_admit.pending.len()
+        };
+        // Without yielding, the 256-command queue fills after eight pages.
+        a.announce_dht();
+        for _ in 0..10 {
+            a.announce_dht_page();
+        }
+        assert_eq!(a.network.local.dht_admit.pending.len(), 256);
+        assert_eq!(a.network.local.dht_admit.failures.len(), 64);
+        // Five seconds stays under the request timeout, so no search frees its slot.
+        clock.advance(Duration::from_secs(5));
+        for _ in 0..60 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            a.announce_dht_page();
+            while queue.try_recv().is_ok() {}
+        }
+        assert_eq!(admitted(&a), SEARCH_SLOTS);
+        assert_eq!(
+            a.network.local.dht_admit.failures.len(),
+            TORRENTS as usize - SEARCH_SLOTS
+        );
+        // Removing torrents frees search slots, and every refused hash then gets in.
+        // The 1 ms sleeps stay short of the DHT task's 1 s timeout tick.
+        const REMOVED: usize = 100;
+        let ids: Vec<_> = a.inbox.state.torrents.torrents.keys().copied().collect();
+        for &id in ids.iter().take(REMOVED) {
+            let _ = a.inbox.state.torrents.remove(id, false, 1_000);
+        }
+        clock.advance(Duration::from_secs(300));
+        for _ in 0..20 {
+            a.announce_dht_page();
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            while queue.try_recv().is_ok() {}
+        }
+        a.announce_dht_page();
+        assert!(a.network.local.dht_admit.failures.is_empty());
+        assert_eq!(admitted(&a), TORRENTS as usize - REMOVED);
+        a.network.discovery.dht = None;
+        drop(dht);
+        tokio::join!(
+            a.network.tasks.shutdown(),
+            a.network.sockets.shutdown(),
+            a.work.tasks.shutdown()
+        );
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn dht_sweep_ends_while_torrents_keep_arriving() -> TestResult {
+        let clock = ManualClock::new(1_000_000);
+        let (mut a, tmp) = make_actor(&clock, "dht-bound")?;
+        let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+        let ((tx, rx), udp, dns) = (
+            dht_event_channel(),
+            a.network.udp.tx.clone(),
+            a.network.dns.clone(),
+        );
+        let (dir, seams, tasks) = (
+            &a.inbox.state.dirs.config,
+            &a.inbox.seams,
+            &mut a.network.tasks,
+        );
+        let prof = PrivacyProfile::UpstreamCompat;
+        let (pol, dht) =
+            PeerBook::start_test_dht(prof, "127.0.0.1", 8, dir, seams, udp, tx, tasks, dns, false)?;
+        (a.network.discovery.policy, a.network.discovery.dht) = (pol, Some(dht));
+        (a.network.dht, a.network.port) = (rx, Some(Port::new(51413)?));
+        let mut next = 0u32;
+        let mut add = |a: &mut SessionActor, count: u32| -> TestResult {
+            for _ in 0..count {
+                let mut bytes = [9; 20];
+                bytes[..4].copy_from_slice(&next.to_be_bytes());
+                next += 1;
+                let params = PeerBook::add_params(InfoHash::from_bytes(bytes), None, &dl, 1_000);
+                let _ = a.inbox.state.torrents.add(params)?;
+            }
+            Ok(())
+        };
+        add(&mut a, 100)?;
+        a.announce_dht();
+        let mut pages = 0;
+        while a.network.local.dht_sweeping && pages < 10 {
+            add(&mut a, 40)?;
+            a.announce_dht_page();
+            pages += 1;
+        }
+        assert_eq!(
+            pages, 4,
+            "sweep must stop at the newest torrent at its start"
+        );
         a.network.discovery.dht = None;
         tokio::join!(a.network.tasks.shutdown(), a.work.tasks.shutdown());
         Ok(())

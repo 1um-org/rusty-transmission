@@ -24,7 +24,8 @@ use crate::session::{EngineConfig, EngineEvent, EngineInbox};
 use crate::torrent::lifecycle::AddTorrentParams;
 use crate::torrent::{Torrent, TorrentId};
 use crate::view::{
-    TorrentGetFormat, TorrentGetId, TorrentGetIds, TorrentGetMode, TorrentGetReq, ViewCursor,
+    TorrentGetFormat, TorrentGetId, TorrentGetIds, TorrentGetMode, TorrentGetPage, TorrentGetReq,
+    ViewCursor,
 };
 
 use super::actor_view_row::missing_bytes;
@@ -196,30 +197,81 @@ async fn chunk_mode_pages_at_most_32_and_limits_removed_to_first_page() -> TestR
 
 #[tokio::test(flavor = "current_thread")]
 async fn chunked_get_completes_despite_view_changes_between_pages() -> TestResult {
-    let clock = ManualClock::new(200_000_000);
-    let (mut actor, _dir) = actor(&clock)?;
-    let now = clock.now_millis() / 1000;
-    for tag in 1..=100 {
-        add(&mut actor, tag, &[100], now)?;
+    for format in [TorrentGetFormat::Object, TorrentGetFormat::Table] {
+        let clock = ManualClock::new(200_000_000);
+        let (mut actor, _dir) = actor(&clock)?;
+        let now = clock.now_millis() / 1000;
+        for tag in 1..=100 {
+            add(&mut actor, tag, &[100], now)?;
+        }
+        let mut all = req(TorrentGetIds::All);
+        (all.fields, all.format) = (vec!["id".into()], format);
+        let mut cursor = ViewCursor::new(&all);
+        let mut commands = 0;
+        let result = loop {
+            let page = actor.torrent_get(&all, cursor.mode())?;
+            commands += 1;
+            if let Some(result) = cursor.accept(page)? {
+                break result;
+            }
+            actor.touch_view();
+            if commands == 1 {
+                add(&mut actor, 101, &[100], now)?;
+                // The whole second chunk, and one torrent of the third.
+                for id in (33..=64).chain([70]) {
+                    let _ = actor.inbox.state.torrents.remove(TorrentId(id), false, now);
+                }
+            }
+        };
+        assert_eq!(commands, 4);
+        let rows = result.torrents.as_array().ok_or("rows")?;
+        let header = usize::from(format == TorrentGetFormat::Table);
+        let ids: Vec<_> = rows
+            .iter()
+            .skip(header)
+            .filter_map(|row| match format {
+                TorrentGetFormat::Object => row.get("id"),
+                TorrentGetFormat::Table => row.get(0),
+            })
+            .filter_map(tr_codec::json::Value::as_u64)
+            .collect();
+        let want: Vec<_> = (1..=32).chain(65..=100).filter(|&id| id != 70).collect();
+        assert_eq!(ids, want);
+        assert_eq!(rows.len(), want.len() + header);
     }
-    let all = req(TorrentGetIds::All);
-    let mut cursor = ViewCursor::new(&all);
-    let mut commands = 0;
-    let result = loop {
-        let page = actor.torrent_get(&all, cursor.mode())?;
-        commands += 1;
-        if let Some(result) = cursor.accept(page)? {
-            break result;
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn torrent_get_sends_explicit_ids_with_the_first_page_only() -> TestResult {
+    let (handle, mut commands) = crate::session::EngineHandle::channel();
+    let ids = (1..=100).map(TorrentGetId::Id).collect();
+    let request = req(TorrentGetIds::Selected(ids));
+    let engine = async {
+        let mut selectors = Vec::new();
+        for rest in [vec![TorrentId(33)], Vec::new()] {
+            let Some((_, crate::session::EngineCommand::TorrentGet(request, _, reply))) =
+                commands.recv().await
+            else {
+                break;
+            };
+            selectors.push(match request.ids {
+                TorrentGetIds::Selected(ids) => ids.len(),
+                _ => 0,
+            });
+            let page = TorrentGetPage {
+                fields: Vec::new(),
+                rows: Vec::new(),
+                removed: Vec::new(),
+                rest,
+            };
+            let _ = reply.send(Ok(page));
         }
-        actor.touch_view();
-        if commands == 1 {
-            add(&mut actor, 101, &[100], now)?;
-            let _ = actor.inbox.state.torrents.remove(TorrentId(50), false, now);
-        }
+        selectors
     };
-    assert_eq!(commands, 4);
-    // Header plus the 100 selected torrents, less the one removed before its chunk.
-    assert_eq!(result.torrents.as_array().map(Vec::len), Some(100));
+    let (result, selectors) = tokio::join!(handle.torrent_get(request), engine);
+    result?;
+    assert_eq!(selectors, [100, 0]);
     Ok(())
 }
 

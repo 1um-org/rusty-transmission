@@ -291,3 +291,13 @@ fn scale_options_are_writable_and_reported() -> TestResult {
     assert!(prepare(&cfg, &obj([("preallocation", 3u64.into())])).is_err());
     Ok(())
 }
+
+#[test]
+fn omitted_upload_slots_match_the_schema_default() {
+    let schema = tr_codec::settings_schema::SettingsSchema::canonical()
+        .lookup("upload_slots_per_torrent")
+        .and_then(|spec| spec.default.to_json())
+        .and_then(|value| value.as_u64());
+    let applied = super::upload_slots_per_torrent(&tr_codec::json::Value::Null);
+    assert_eq!(schema, u64::try_from(applied).ok());
+}

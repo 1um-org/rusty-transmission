@@ -82,19 +82,30 @@ impl Krpc {
         self.start_lookup_gen(hash, port, 0, routing, now);
     }
 
-    pub fn start_lookup_gen(&mut self, hash: InfoHash, port: Port, g: u64, r: &Routing, now: i64) {
+    /// True when every family with routes holds a search for `hash`.
+    pub fn start_lookup_gen(
+        &mut self,
+        hash: InfoHash,
+        port: Port,
+        g: u64,
+        r: &Routing,
+        now: i64,
+    ) -> bool {
         if !self.is_eligible(hash, g) {
-            return;
+            return false;
         }
+        let (mut routed, mut refused) = (false, false);
         for (f, v4) in [(IpFamily::V4, true), (IpFamily::V6, false)] {
             let nodes = r.table(f).closest(*hash.as_bytes(), now, 14);
             if !nodes.is_empty() {
-                self.queries.start(hash, port, g, v4, now);
+                routed = true;
+                refused |= !self.queries.start(hash, port, g, v4, now);
                 self.queries
                     .add(hash, nodes.into_iter().map(|n| (n.id, n.addr)));
                 self.queries.drive(hash, v4, now);
             }
         }
+        routed && !refused
     }
 
     pub fn cancel(&mut self, hash: InfoHash, max_gen: Option<u64>) {

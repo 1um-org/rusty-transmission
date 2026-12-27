@@ -234,12 +234,22 @@ impl DhtHandle {
         self.announce_torrent(ih, port, false);
     }
 
-    pub fn announce_torrent(&self, ih: InfoHash, port: Port, private: bool) {
-        if !private {
-            let mut generation = 0;
-            self.3.send_modify(|ctrl| generation = ctrl.announce(ih));
-            let _ = self.0.try_send(DhtCmd::Announce(ih, port, generation));
+    /// Queues a lookup. `None` means it was not queued; the receiver reports
+    /// whether the DHT task then admitted it to a search.
+    pub fn announce_torrent(
+        &self,
+        ih: InfoHash,
+        port: Port,
+        private: bool,
+    ) -> Option<oneshot::Receiver<bool>> {
+        if private {
+            return None;
         }
+        let mut generation = 0;
+        self.3.send_modify(|ctrl| generation = ctrl.announce(ih));
+        let (reply, admitted) = oneshot::channel();
+        let cmd = DhtCmd::Announce(ih, port, generation, reply);
+        self.0.try_send(cmd).ok().map(|()| admitted)
     }
 
     pub fn cancel(&self, ih: InfoHash) {

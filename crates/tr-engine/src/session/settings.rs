@@ -122,7 +122,7 @@ pub fn peer_limit_per_torrent(raw: &Value) -> usize {
 }
 
 pub fn upload_slots_per_torrent(raw: &Value) -> usize {
-    count(raw, "upload_slots_per_torrent", 14)
+    count(raw, "upload_slots_per_torrent", 8)
 }
 
 pub fn normalize(raw: &mut Value) -> Result<(), EngineError> {

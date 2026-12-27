@@ -34,6 +34,7 @@ pub(super) struct LocalDiscovery {
     pub(super) seed_cursor: Option<crate::torrent::TorrentId>,
     pub(super) dht_sweeping: bool,
     pub(super) dht_due: BTreeMap<InfoHash, i64>,
+    pub(super) dht_admit: actor_local_dht::DhtAdmission,
     pub(super) layout_pending: BTreeMap<crate::torrent::TorrentId, u64>,
     pub(super) rebind_retry: Option<(Option<tr_codec::Port>, Instant)>,
 }

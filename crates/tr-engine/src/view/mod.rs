@@ -1,4 +1,4 @@
-//! Pure request, result, and revision cursor for torrent RPC projections.
+//! Pure request, result, and page cursor for torrent RPC projections.
 
 pub mod session_view;
 pub mod torrent_nested;
@@ -7,7 +7,7 @@ pub mod torrent_scalars;
 #[cfg(test)]
 mod view_tests;
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use tr_codec::json::Value;
 use tr_codec::rpc_types::is_torrent_get_field;
@@ -138,7 +138,7 @@ impl ViewCursor {
     }
 }
 
-/// Project one revision-checked RPC page from the actor's current in-memory snapshot.
+/// Project one RPC page from the given snapshot; each page is as fresh as its snapshot.
 pub fn torrent_get_page(
     request: &TorrentGetReq,
     mode: TorrentGetMode,
@@ -156,40 +156,25 @@ pub fn torrent_get_page(
         return Err(CodecError::Invalid("no fields specified".into()));
     }
     let cutoff = now.saturating_sub(RECENTLY_ACTIVE_SECONDS);
-    let mut selected = Vec::new();
-    match &request.ids {
-        TorrentGetIds::All => selected.extend(torrents),
-        TorrentGetIds::RecentlyActive => {
-            selected.extend(
-                torrents
-                    .iter()
-                    .filter(|view| view.entry.torrent.date_changed() > cutoff),
-            );
-        }
-        TorrentGetIds::Selected(ids) => {
-            for id in ids {
-                selected.extend(torrents.iter().filter(|view| {
-                    let torrent = &view.entry.torrent;
-                    match id {
-                        TorrentGetId::Id(id) => torrent.id.0 == u64::from(*id),
-                        TorrentGetId::Hash(hash) => torrent.info_hash == *hash,
-                        TorrentGetId::RecentlyActive => torrent.date_changed() > cutoff,
-                    }
-                }));
-            }
-        }
-    }
     let first = !matches!(mode, TorrentGetMode::Rows(_));
+    let mut selected = Vec::new();
     let limit = match mode {
-        TorrentGetMode::First => TORRENT_GET_CHUNK_SIZE,
         TorrentGetMode::Rows(ids) => {
-            selected = ids
+            let by_id: BTreeMap<_, _> = torrents
                 .iter()
-                .filter_map(|&id| torrents.iter().find(|view| view.entry.torrent.id == id))
+                .map(|view| (view.entry.torrent.id, view))
                 .collect();
+            selected.extend(ids.iter().filter_map(|id| by_id.get(id).copied()));
             usize::MAX
         }
-        TorrentGetMode::SyncSnapshot => usize::MAX,
+        TorrentGetMode::First => {
+            select(&request.ids, cutoff, torrents, &mut selected);
+            TORRENT_GET_CHUNK_SIZE
+        }
+        TorrentGetMode::SyncSnapshot => {
+            select(&request.ids, cutoff, torrents, &mut selected);
+            usize::MAX
+        }
     };
     let rest = selected.iter().skip(limit);
     let rest = rest.map(|view| view.entry.torrent.id).collect();
@@ -219,6 +204,31 @@ pub fn torrent_get_page(
         removed,
         rest,
     })
+}
+
+fn select<'s, 'a>(
+    ids: &TorrentGetIds,
+    cutoff: i64,
+    torrents: &'s [TorrentView<'a>],
+    selected: &mut Vec<&'s TorrentView<'a>>,
+) {
+    let recent = |view: &&TorrentView<'_>| view.entry.torrent.date_changed() > cutoff;
+    match ids {
+        TorrentGetIds::All => selected.extend(torrents),
+        TorrentGetIds::RecentlyActive => selected.extend(torrents.iter().filter(recent)),
+        TorrentGetIds::Selected(ids) => {
+            for id in ids {
+                selected.extend(torrents.iter().filter(|view| {
+                    let torrent = &view.entry.torrent;
+                    match id {
+                        TorrentGetId::Id(id) => torrent.id.0 == u64::from(*id),
+                        TorrentGetId::Hash(hash) => torrent.info_hash == *hash,
+                        TorrentGetId::RecentlyActive => recent(view),
+                    }
+                }));
+            }
+        }
+    }
 }
 
 fn object<const N: usize>(fields: [(&str, Value); N]) -> Value {

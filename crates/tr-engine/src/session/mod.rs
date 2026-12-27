@@ -168,9 +168,17 @@ impl EngineHandle {
     }
     pub async fn torrent_get(&self, req: TorrentGetReq) -> Result<TorrentGetResult, EngineError> {
         let mut cursor = ViewCursor::new(&req);
+        // Only the first page reads the IDs: move them there instead of copying them per page.
+        let later = TorrentGetReq {
+            ids: TorrentGetIds::default(),
+            fields: req.fields.clone(),
+            format: req.format,
+        };
+        let mut first = Some(req);
         loop {
+            let req = first.take().unwrap_or_else(|| later.clone());
             let page = self
-                .call(|reply| EngineCommand::TorrentGet(req.clone(), cursor.mode(), reply))
+                .call(|reply| EngineCommand::TorrentGet(req, cursor.mode(), reply))
                 .await?;
             if let Some(result) = cursor.accept(page)? {
                 return Ok(result);

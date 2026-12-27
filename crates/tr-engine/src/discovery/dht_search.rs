@@ -193,7 +193,15 @@ impl Queries {
         true
     }
 
-    pub fn start(&mut self, hash: InfoHash, port: Port, generation: u64, v4: bool, now: i64) {
+    /// Returns false when the search table is full.
+    pub fn start(
+        &mut self,
+        hash: InfoHash,
+        port: Port,
+        generation: u64,
+        v4: bool,
+        now: i64,
+    ) -> bool {
         let key = (hash, v4);
         if self
             .searches
@@ -209,7 +217,9 @@ impl Queries {
                 generation,
                 candidates: Vec::new(),
             });
+            return true;
         }
+        false
     }
 
     pub fn add(&mut self, hash: InfoHash, nodes: impl IntoIterator<Item = (NodeId, SocketAddr)>) {

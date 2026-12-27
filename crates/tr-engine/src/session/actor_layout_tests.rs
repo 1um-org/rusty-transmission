@@ -298,3 +298,68 @@ async fn state_aware_probe_order_and_paused_verify_stays_untouched() -> TestResu
 
 #[path = "actor_webseed_tests.rs"]
 mod webseed_tests;
+
+#[tokio::test(flavor = "current_thread")]
+async fn preallocation_change_replaces_active_and_pending_layouts() -> TestResult {
+    let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "prealloc")?;
+    let dl = tmp.0.join("downloads");
+    let id = add_tor(
+        &mut actor,
+        sample_meta(3, 32_768, 32_768),
+        &dl,
+        None,
+        10,
+        false,
+    )?;
+    actor
+        .inbox
+        .state
+        .torrents
+        .start(id, true, Some(false), 10, false)?;
+    let entry = actor
+        .inbox
+        .state
+        .torrents
+        .torrents
+        .get(&id)
+        .ok_or("entry")?;
+    let spec = crate::session::on_io::layout_spec_with(entry, &actor.inbox.config.raw_settings)?;
+    let layout = resolve_layout(spec, PrivacyProfile::UpstreamCompat)?;
+    assert_eq!(layout.preallocation, Preallocation::Sparse);
+    run_layout(&mut actor, id, layout);
+    assert!(actor.network.layouts.contains_key(&id));
+    actor.network.port = Some(tr_codec::Port::new(51413)?);
+
+    let mut pending = None;
+    for mode in [0u64, 2] {
+        let mut raw = actor.inbox.config.raw_settings.clone();
+        let values = raw.as_object_mut().ok_or("settings")?;
+        values.insert("preallocation".into(), tr_codec::json::Value::from(mode));
+        actor
+            .apply_settings(crate::session::settings::SettingsChange {
+                raw,
+                rebind: false,
+                network_flags_changed: false,
+            })
+            .await?;
+        assert!(
+            !actor.network.layouts.contains_key(&id),
+            "stale layout kept"
+        );
+        let epoch = actor.network.local.layout_pending.get(&id).copied();
+        assert!(
+            epoch.is_some() && epoch != pending,
+            "pending layout not replaced"
+        );
+        pending = epoch;
+    }
+    while !actor.network.layouts.contains_key(&id) {
+        match actor.work.completed.recv().await.ok_or("completion")? {
+            Completion::Layout(id, epoch, result) => actor.finish_layout(id, epoch, result),
+            _ => return Err("unexpected completion".into()),
+        }
+    }
+    let ready = actor.network.layouts.get(&id).ok_or("layout")?;
+    assert_eq!(ready.preallocation, Preallocation::Full);
+    Ok(())
+}

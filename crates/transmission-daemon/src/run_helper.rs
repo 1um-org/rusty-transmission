@@ -230,10 +230,12 @@ mod tests {
     }
 }
 
-/// Open sockets and files both count against this, so thousands of torrents need headroom.
-const WANTED_NOFILE: u64 = 16_384;
+use nix::libc::rlim_t;
 
-fn nofile_warning(soft: u64) -> Option<String> {
+/// Open sockets and files both count against this, so thousands of torrents need headroom.
+const WANTED_NOFILE: rlim_t = 16_384;
+
+fn nofile_warning(soft: rlim_t) -> Option<String> {
     (soft < WANTED_NOFILE).then(|| {
         format!(
             "Open file limit is {soft}; high torrent counts need at least {WANTED_NOFILE}. \

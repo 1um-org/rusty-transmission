@@ -83,9 +83,15 @@ impl SessionActor {
                 self.network.manager.register_torrent(id, Some(limit));
             }
         }
-        let paths_changed = ["download_dir", "incomplete_dir", "incomplete_dir_enabled"]
-            .iter()
-            .any(|k| self.inbox.config.raw_settings.get(k) != change.raw.get(k));
+        // A prepared layout captures the paths and the preallocation mode.
+        let layout_changed = [
+            "download_dir",
+            "incomplete_dir",
+            "incomplete_dir_enabled",
+            "preallocation",
+        ]
+        .iter()
+        .any(|k| self.inbox.config.raw_settings.get(k) != change.raw.get(k));
         let trackers_changed = self.inbox.config.raw_settings.get("default_trackers")
             != change.raw.get("default_trackers");
         let cache_mib = |v: &Value| settings::cache_size_mib(v) as usize;
@@ -133,7 +139,7 @@ impl SessionActor {
         if !demoted.is_empty() {
             self.touch_view();
         }
-        if paths_changed {
+        if layout_changed {
             let (st, mut ids) = (&self.inbox.state, Vec::new());
             for (&id, e) in &st.torrents.torrents {
                 if super::accepts_wire(e) || st.cache.has_torrent_blocks(id.0) {

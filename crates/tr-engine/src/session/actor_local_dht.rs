@@ -1,6 +1,10 @@
 //! Paginated DHT announces: at most `DHT_PAGE` torrents per maintenance tick.
 
-use std::ops::Bound::{Excluded, Unbounded};
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound::{Excluded, Included, Unbounded};
+
+use tokio::sync::oneshot::{self, error::TryRecvError};
+use tr_codec::InfoHash;
 
 use super::SessionActor;
 use crate::session::on_peer::PeerBook;
@@ -9,6 +13,63 @@ use crate::session::on_peer::PeerBook;
 mod actor_dht_state;
 
 const DHT_PAGE: usize = 32;
+const DHT_RETRY_MIN_SECS: i64 = 5;
+const DHT_RETRY_MAX_SECS: i64 = 5 * 60;
+
+/// Announces the DHT has not admitted yet. `dht_due` holds the retry time.
+#[derive(Default)]
+pub(in crate::session) struct DhtAdmission {
+    pending: Vec<(InfoHash, oneshot::Receiver<bool>)>,
+    /// Oldest retry time first, so refused torrents take turns.
+    retry: BTreeSet<(i64, InfoHash)>,
+    failures: BTreeMap<InfoHash, u32>,
+}
+
+impl DhtAdmission {
+    fn refuse(&mut self, hash: InfoHash, now: i64, due: &mut BTreeMap<InfoHash, i64>) {
+        let failures = self.failures.entry(hash).or_default();
+        let delay = (DHT_RETRY_MIN_SECS << (*failures).min(6)).min(DHT_RETRY_MAX_SECS);
+        *failures = failures.saturating_add(1);
+        let at = now.saturating_add(delay);
+        due.insert(hash, at);
+        self.retry.insert((at, hash));
+    }
+
+    fn collect(&mut self, now: i64, due: &mut BTreeMap<InfoHash, i64>) {
+        for (hash, mut reply) in std::mem::take(&mut self.pending) {
+            let admitted = match reply.try_recv() {
+                Err(TryRecvError::Empty) => {
+                    self.pending.push((hash, reply));
+                    continue;
+                }
+                result => result.unwrap_or(false),
+            };
+            // No `dht_due` entry means the torrent was cancelled meanwhile.
+            if admitted || !due.contains_key(&hash) {
+                self.failures.remove(&hash);
+            } else {
+                self.refuse(hash, now, due);
+            }
+        }
+    }
+
+    /// Up to one page of refused hashes whose retry time has come.
+    fn take_ready(&mut self, now: i64, due: &BTreeMap<InfoHash, i64>) -> Vec<InfoHash> {
+        let mut ready = Vec::new();
+        while ready.len() < DHT_PAGE
+            && let Some(&(at, hash)) = self.retry.first()
+            && at <= now
+        {
+            self.retry.pop_first();
+            if due.get(&hash) == Some(&at) {
+                ready.push(hash);
+            } else {
+                self.failures.remove(&hash);
+            }
+        }
+        ready
+    }
+}
 
 impl SessionActor {
     pub(in crate::session) fn announce_dht(&mut self) {
@@ -16,51 +77,72 @@ impl SessionActor {
         self.reconcile_dht();
         // A running sweep keeps its cursor: restarting here would starve the tail of large sets.
         if self.network.dht_runtime.effective_running && !self.network.local.dht_sweeping {
-            self.network.dht_cursor = None;
-            self.network.local.dht_sweeping = true;
+            self.start_dht_sweep();
         }
+    }
+
+    /// A sweep ends at the newest torrent present now, so later additions cannot extend it.
+    fn start_dht_sweep(&mut self) {
+        let last = self.inbox.state.torrents.torrents.last_key_value();
+        self.network.dht_end = last.map(|(&id, _)| id);
+        self.network.dht_cursor = None;
+        self.network.local.dht_sweeping = self.network.dht_end.is_some();
     }
 
     pub(in crate::session) fn announce_dht_page(&mut self) {
         self.reconcile_dht();
-        if !self.network.local.dht_sweeping || !self.network.dht_runtime.effective_running {
+        let now = self.inbox.seams.clock.now_unix();
+        let local = &mut self.network.local;
+        local.dht_admit.collect(now, &mut local.dht_due);
+        if !self.network.dht_runtime.effective_running {
             return;
         }
-        let (Some(dht), Some(port)) = (&self.network.discovery.dht, self.network.port) else {
+        let (Some(dht), Some(port)) = (self.network.discovery.dht.clone(), self.network.port)
+        else {
             self.network.local.dht_sweeping = false;
             return;
         };
-        let now = self.inbox.seams.clock.now_unix();
-        let lower = self.network.dht_cursor.map_or(Unbounded, Excluded);
-        let (mut last, mut seen, mut announced, mut active) = (None, 0, Vec::new(), Vec::new());
-        for (&id, entry) in self
-            .inbox
-            .state
-            .torrents
-            .torrents
-            .range((lower, Unbounded))
-            .take(DHT_PAGE)
-        {
-            (last, seen) = (Some(id), seen + 1);
-            if !self.is_torrent_dht_eligible(entry) {
-                continue;
+        let local = &mut self.network.local;
+        let mut hashes = local.dht_admit.take_ready(now, &local.dht_due);
+        if let (true, Some(end)) = (local.dht_sweeping, self.network.dht_end) {
+            let lower = self.network.dht_cursor.map_or(Unbounded, Excluded);
+            let (mut last, mut seen, mut active) = (None, 0, Vec::new());
+            for (&id, entry) in self
+                .inbox
+                .state
+                .torrents
+                .torrents
+                .range((lower, Included(end)))
+                .take(DHT_PAGE)
+            {
+                (last, seen) = (Some(id), seen + 1);
+                if !self.is_torrent_dht_eligible(entry) {
+                    continue;
+                }
+                let hash = entry.torrent.info_hash;
+                active.push((hash, id));
+                let local = &self.network.local;
+                let due = local.dht_due.get(&hash).copied();
+                let waiting = due.is_some_and(|at| local.dht_admit.retry.contains(&(at, hash)));
+                if !waiting && PeerBook::dht_cooldown_allows(due, now) {
+                    hashes.push(hash);
+                }
             }
-            let hash = entry.torrent.info_hash;
-            active.push((hash, id));
-            if PeerBook::dht_cooldown_allows(self.network.local.dht_due.get(&hash).copied(), now) {
-                dht.announce_torrent(hash, port, false);
-                announced.push(hash);
+            for (hash, id) in active {
+                self.network.dht_runtime.active_torrents.insert(hash, id);
             }
-        }
-        for (hash, id) in active {
-            self.network.dht_runtime.active_torrents.insert(hash, id);
+            self.network.dht_cursor = last;
+            self.network.local.dht_sweeping = seen == DHT_PAGE && last < Some(end);
         }
         let next_due = now.saturating_add(PeerBook::DHT_TORRENT_INTERVAL_SECS);
-        for hash in announced {
-            self.network.local.dht_due.insert(hash, next_due);
+        let local = &mut self.network.local;
+        for hash in hashes {
+            local.dht_due.insert(hash, next_due);
+            match dht.announce_torrent(hash, port, false) {
+                Some(reply) => local.dht_admit.pending.push((hash, reply)),
+                None => local.dht_admit.refuse(hash, now, &mut local.dht_due),
+            }
         }
-        self.network.dht_cursor = last;
-        self.network.local.dht_sweeping = seen == DHT_PAGE;
     }
 }
 

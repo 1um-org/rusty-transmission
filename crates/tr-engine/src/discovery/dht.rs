@@ -43,7 +43,8 @@ pub(super) struct DhtControl {
 
 pub(super) enum DhtCmd {
     Packet(SocketAddr, Bytes),
-    Announce(InfoHash, Port, u64),
+    /// The reply says whether a search accepted the hash; dropping it means no.
+    Announce(InfoHash, Port, u64, oneshot::Sender<bool>),
     Cancel(InfoHash, Option<u64>),
     AddNode(SocketAddr),
     SetDns(DnsHandle),
@@ -221,8 +222,8 @@ impl Actor {
                                 dirty = true;
                             }
                         }
-                        Some(DhtCmd::Announce(h, p, g)) if self.active => {
-                            self.krpc.start_lookup_gen(h, p, g, &self.routing, now);
+                        Some(DhtCmd::Announce(h, p, g, reply)) if self.active => {
+                            let _ = reply.send(self.krpc.start_lookup_gen(h, p, g, &self.routing, now));
                             dirty = true;
                         }
                         Some(DhtCmd::Announce(..)) => {}

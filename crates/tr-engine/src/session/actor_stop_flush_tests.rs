@@ -106,12 +106,13 @@ pub(super) fn ids(id: TorrentId) -> TestResult<TorrentGetIds> {
 /// One test fn: the shared fixture dir name is clock-derived, so parallel tests could collide.
 #[tokio::test(flavor = "current_thread")]
 async fn control_ops_during_wire_flush_succeed() -> TestResult {
-    stop_during_flush_keeps_data_intact().await?;
-    other_controls_during_flush().await?;
-    move_tests::verify_queue_drains_cached_blocks_for_second_verify().await?;
-    move_tests::complete_move_ordering(false).await?;
-    move_tests::complete_move_ordering(true).await?;
-    partial_download_flush_and_shutdown_restarts_running().await
+    // Boxed: unboxed, these chained futures overflow the 2 MiB test stack in debug builds.
+    Box::pin(stop_during_flush_keeps_data_intact()).await?;
+    Box::pin(other_controls_during_flush()).await?;
+    Box::pin(move_tests::verify_queue_drains_cached_blocks_for_second_verify()).await?;
+    Box::pin(move_tests::complete_move_ordering(false)).await?;
+    Box::pin(move_tests::complete_move_ordering(true)).await?;
+    Box::pin(partial_download_flush_and_shutdown_restarts_running()).await
 }
 
 async fn stop_during_flush_keeps_data_intact() -> TestResult {
