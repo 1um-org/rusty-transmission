@@ -101,8 +101,9 @@ async fn held_jobs_do_not_skip_the_final_save() -> TestResult {
     };
     let release = hold_worker(&mut a)?;
     a.work.pending_moves = 1;
-    a.work.pending_move_torrents.insert(*moving);
-    a.work.torrent_jobs.extend([*writing, *verifying]);
+    a.work.ownership.begin_move(*moving);
+    a.work.ownership.claim_job(*writing);
+    a.work.ownership.claim_job(*verifying);
     a.work.verifying = VerifySlot::Running(*verifying, 0.0, 0);
     a.work.pending_pieces.insert(*queued, vec![0]);
     // Keeps `queued` waiting behind a wire job that never ends.
@@ -148,7 +149,9 @@ async fn held_torrent_masks_a_block_shared_by_two_pieces() -> TestResult {
         e.torrent.checked_pieces.set(0, true);
         held.push(id);
     }
-    a.work.torrent_jobs.extend(held);
+    for id in held {
+        a.work.ownership.claim_job(id);
+    }
     let release = hold_worker(&mut a)?;
     let lock = a.lock.try_clone()?;
     let deadline = Instant::now() + Duration::from_secs(2);
@@ -174,7 +177,7 @@ async fn final_save_waits_for_a_running_periodic_save() -> TestResult {
     ];
     a.save_state(&mut None)?;
     let stuck = TorrentId(u64::MAX);
-    a.work.torrent_jobs.insert(stuck);
+    a.work.ownership.claim_job(stuck);
     // The settle limit is at 3 s, the deadline at 4 s.
     let release = async move {
         tokio::time::sleep(Duration::from_millis(3_200)).await;
@@ -197,11 +200,11 @@ async fn a_move_that_ended_before_the_save_keeps_its_new_folder() -> TestResult 
     let args = format!(r#"{{"ids":[{}],"location":{new:?},"move":true}}"#, id.0);
     let args: Value = tr_codec::json::parse(args.as_bytes())?;
     a.set_location(args, tokio::sync::oneshot::channel().0);
-    assert!(a.work.pending_move_torrents.contains(&id));
+    assert!(a.work.ownership.moving(&id));
     tokio::time::sleep(Duration::from_millis(500)).await;
     let now = Instant::now();
     a.settle_jobs((now, now + Duration::from_secs(1))).await;
-    assert!(a.work.closing && a.work.pending_move_torrents.is_empty());
+    assert!(a.work.closing && a.work.ownership.moves().next().is_none());
     let e = a.inbox.state.torrents.torrents.get(&id).ok_or("e")?;
     assert_eq!(e.resume.download_dir.as_deref(), new.to_str());
     Ok(())

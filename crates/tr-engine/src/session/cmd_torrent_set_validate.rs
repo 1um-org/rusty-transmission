@@ -128,7 +128,6 @@ fn limit_mode(args: &Value, key: &str) -> Result<Option<LimitMode>, EngineError>
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
     use std::{fs, path::PathBuf};
 
     use tr_codec::crypto::sha1_digest;
@@ -203,7 +202,7 @@ mod tests {
             allow_any_fetch_target: false,
             allowed_redirect_origins: Vec::new(),
         };
-        let (seams, jobs) = (EngineSeams::default(), BTreeSet::new());
+        let seams = EngineSeams::default();
         let mut st = StartupState::load(&cfg, &seams)?;
         let dl_s = dl.to_string_lossy().into_owned();
         let t1 = add_one(
@@ -220,7 +219,7 @@ mod tests {
             seams: &seams,
             discovery: &mut disc,
             dns: None,
-            torrent_jobs: &jobs,
+            job_running: &|_| false,
         };
         fn get<'a>(
             c: &'a TorrentCommands<'_>,

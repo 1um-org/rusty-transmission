@@ -119,7 +119,7 @@ use super::{TrackerEdits, TrackerWrite};
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::BTreeSet, path::PathBuf};
+    use std::path::PathBuf;
 
     use tr_codec::InfoHash;
     use tr_codec::metainfo::{AnnounceList, TorrentFile, TorrentMetainfo};
@@ -220,17 +220,14 @@ mod tests {
             None,
         )?
         .ok_or("w")?;
-        let (mut discovery, jobs) = (
-            crate::session::cmd_torrent::cmd_torrent_set::test_discovery()?,
-            BTreeSet::new(),
-        );
+        let mut discovery = crate::session::cmd_torrent::cmd_torrent_set::test_discovery()?;
         let mut cmds = TorrentCommands {
             state: &mut state,
             config: &config,
             seams: &seams,
             discovery: &mut discovery,
             dns: None,
-            torrent_jobs: &jobs,
+            job_running: &|_| false,
         };
         assert_eq!(pub_w.apply(&mut cmds), Some(pub_id));
         assert_eq!(priv_w.apply(&mut cmds), Some(priv_id));

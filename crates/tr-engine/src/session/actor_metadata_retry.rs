@@ -23,7 +23,7 @@ impl SessionActor {
             let Some(entry) = entry.filter(|e| accepts_wire(e) && !e.torrent.has_metadata()) else {
                 continue;
             };
-            if self.work.slot_taken(&torrent) || self.work.admit().is_err() {
+            if self.work.ownership.slot_taken(&torrent) || self.work.admit().is_err() {
                 continue;
             }
             let peer =
@@ -67,7 +67,7 @@ impl SessionActor {
             self.restart_metadata(key);
             return Ok(true);
         }
-        self.work.torrent_jobs.insert(torrent);
+        self.work.ownership.claim_job(torrent);
         Ok(false)
     }
 
@@ -80,7 +80,7 @@ impl SessionActor {
         let swaps: Vec<_> = net
             .metadata
             .iter()
-            .filter(|&(&tid, (_, dl))| !work.slot_taken(&tid) && dl.percent() == 0.0)
+            .filter(|&(&tid, (_, dl))| !work.ownership.slot_taken(&tid) && dl.percent() == 0.0)
             .filter_map(|(&tid, &(cur, _))| {
                 let sizes = net
                     .book
@@ -101,7 +101,7 @@ impl SessionActor {
             .active_torrents()
             .filter(|tid| {
                 !net.metadata.contains_key(tid)
-                    && !work.slot_taken(tid)
+                    && !work.ownership.slot_taken(tid)
                     && st.torrents.torrents.get(tid).is_some_and(|e| {
                         accepts_wire(e)
                             && !e.torrent.has_metadata()

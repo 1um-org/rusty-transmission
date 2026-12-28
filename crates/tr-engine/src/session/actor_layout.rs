@@ -96,7 +96,7 @@ impl SessionActor {
                 let id = tid(id);
                 self.prepare_layout(id);
                 self.sync_peer_dnd(id);
-                if !self.work.pending_move_torrents.contains(&id)
+                if !self.work.ownership.moving(&id)
                     && !self.work.retry_moves.contains_key(&id)
                     && !self.work.pending_pieces.contains_key(&id)
                     && !self.inbox.state.cache.has_torrent_blocks(id.0)
@@ -142,7 +142,7 @@ impl SessionActor {
         let profile = self.inbox.config.profile;
         let mut deferred = Vec::new();
         while let Some(id) = self.network.layout_queue.pop_ready() {
-            if self.work.torrent_jobs.contains(&id) {
+            if self.work.ownership.job_running(&id) {
                 self.network.layout_queue.complete(id);
                 deferred.push(id);
                 continue;
@@ -195,7 +195,7 @@ impl SessionActor {
             let wanted = entry.is_some_and(|e| {
                 accepts_wire(e) || self.inbox.state.cache.has_torrent_blocks(id.0)
             });
-            if active && wanted && self.work.torrent_jobs.contains(&id) {
+            if active && wanted && self.work.ownership.job_running(&id) {
                 self.network.local.reserve_layout(id);
                 self.network.layout_queue.enqueue(id);
             } else if active && wanted {

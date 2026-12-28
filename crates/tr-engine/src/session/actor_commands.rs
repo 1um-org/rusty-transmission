@@ -284,11 +284,8 @@ mod tests {
         actor
             .on_command(EngineCommand::TorrentRemove(args, tx))
             .await;
-        assert!(rx.try_recv().is_err() && actor.work.torrent_jobs.is_empty());
-        assert!(
-            actor.work.mutation_fence.contains(&id),
-            "remove was not deferred"
-        );
+        assert!(rx.try_recv().is_err() && !actor.work.ownership.has_jobs());
+        assert!(actor.work.ownership.fenced(&id), "remove was not deferred");
         actor.work.saving = false;
         actor.drain_deferred_mutations();
         let done = actor.work.completed.recv().await.ok_or("done")?;

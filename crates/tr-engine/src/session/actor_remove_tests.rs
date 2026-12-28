@@ -61,7 +61,7 @@ pub fn remove_args(id: TorrentId) -> Value {
 }
 
 /// The chaos flake: verify finished (status seeding), then `refresh_verified_paths` holds the
-/// torrent's `torrent_jobs` slot off-reactor. A remove in that window must wait for the job,
+/// torrent's disk job slot off-reactor. A remove in that window must wait for the job,
 /// not fail with `Busy`.
 #[tokio::test(flavor = "current_thread")]
 async fn remove_waits_for_an_internal_torrent_job_instead_of_failing_busy() -> TestResult {
@@ -69,7 +69,7 @@ async fn remove_waits_for_an_internal_torrent_job_instead_of_failing_busy() -> T
     let (mut actor, tmp) = make_actor(&clock, "remove-defer")?;
     let downloads = tmp.0.join("downloads").to_string_lossy().into_owned();
     let id = add_seeding(&mut actor, downloads)?;
-    actor.work.torrent_jobs.insert(id);
+    actor.work.ownership.claim_job(id);
 
     let (tx, mut rx) = oneshot::channel();
     actor
@@ -82,7 +82,7 @@ async fn remove_waits_for_an_internal_torrent_job_instead_of_failing_busy() -> T
     );
     assert!(actor.inbox.state.torrents.torrents.contains_key(&id));
 
-    actor.work.torrent_jobs.remove(&id);
+    actor.work.ownership.release_job(&id);
     actor.drain_deferred_mutations();
     let done = actor
         .work
@@ -110,7 +110,7 @@ async fn a_remove_drained_while_still_blocked_is_queued_again() -> TestResult {
     let (mut actor, tmp) = make_actor(&clock, "remove-requeue")?;
     let downloads = tmp.0.join("downloads").to_string_lossy().into_owned();
     let id = add_seeding(&mut actor, downloads)?;
-    actor.work.torrent_jobs.insert(id);
+    actor.work.ownership.claim_job(id);
     let (tx, mut rx) = oneshot::channel();
     actor
         .on_command(EngineCommand::TorrentRemove(remove_args(id), tx))
@@ -130,7 +130,7 @@ async fn invalid_ids_are_answered_at_once_and_never_queued() -> TestResult {
     let (mut actor, tmp) = make_actor(&clock, "remove-invalid")?;
     let downloads = tmp.0.join("downloads").to_string_lossy().into_owned();
     let id = add_seeding(&mut actor, downloads)?;
-    actor.work.torrent_jobs.insert(id);
+    actor.work.ownership.claim_job(id);
     for (saving, ids) in [false, true].into_iter().flat_map(|saving| {
         [
             Value::from("not-a-hash"),
@@ -168,7 +168,7 @@ async fn closing_answers_queued_removes_with_closed() -> TestResult {
     let (mut actor, tmp) = make_actor(&clock, "remove-closing")?;
     let downloads = tmp.0.join("downloads").to_string_lossy().into_owned();
     let id = add_seeding(&mut actor, downloads)?;
-    actor.work.torrent_jobs.insert(id);
+    actor.work.ownership.claim_job(id);
     let (tx, rx) = oneshot::channel();
     actor
         .on_command(EngineCommand::TorrentRemove(remove_args(id), tx))

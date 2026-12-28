@@ -37,7 +37,7 @@ impl SessionActor {
             })
         })?;
         self.work.verifying = VerifySlot::Running(id, progress, open_files);
-        self.work.torrent_jobs.insert(id);
+        self.work.ownership.claim_job(id);
         Ok(())
     }
     pub(in crate::session) fn start_verify(&mut self) -> Result<(), EngineError> {
@@ -48,7 +48,9 @@ impl SessionActor {
                 }
                 return Ok(());
             };
-            if matches!(self.work.verifying, VerifySlot::Running(..)) || self.work.slot_taken(&id) {
+            if matches!(self.work.verifying, VerifySlot::Running(..))
+                || self.work.ownership.slot_taken(&id)
+            {
                 return Ok(());
             }
             if self.inbox.state.cache.has_torrent_blocks(id.0) {

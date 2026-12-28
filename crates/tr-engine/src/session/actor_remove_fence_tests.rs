@@ -31,20 +31,20 @@ async fn queued_mutation_fences_new_wire_disk_jobs() -> TestResult {
     let (mut actor, tmp) = make_actor(&clock, "remove-fence")?;
     let downloads = tmp.0.join("downloads").to_string_lossy().into_owned();
     let id = add_seeding(&mut actor, downloads)?;
-    actor.work.torrent_jobs.insert(id);
+    actor.work.ownership.claim_job(id);
     let mut rx = queue_remove(&mut actor, id).await;
 
-    actor.work.torrent_jobs.remove(&id);
+    actor.work.ownership.release_job(&id);
     actor.work.pending_pieces.insert(id, vec![0]);
     actor.flush_wire_disk_if_needed(true);
     assert!(
-        !actor.work.torrent_jobs.contains(&id),
+        !actor.work.ownership.job_running(&id),
         "wire flush took the slot of a torrent with a queued remove"
     );
     assert!(rx.try_recv().is_err());
 
     actor.drain_deferred_mutations();
-    assert!(actor.work.mutation_fence.is_empty());
+    assert!(!actor.work.ownership.fenced(&id));
     let done = actor.work.completed.recv().await.ok_or("no completion")?;
     actor.work.pending = actor.work.pending.saturating_sub(1);
     actor.on_completion(done).await;
@@ -61,14 +61,14 @@ async fn queued_remove_expires_busy_after_ten_seconds() -> TestResult {
     let (mut actor, tmp) = make_actor(&clock, "remove-expire")?;
     let downloads = tmp.0.join("downloads").to_string_lossy().into_owned();
     let id = add_seeding(&mut actor, downloads)?;
-    actor.work.torrent_jobs.insert(id);
+    actor.work.ownership.claim_job(id);
     let mut rx = queue_remove(&mut actor, id).await;
 
     clock.advance(Duration::from_secs(6));
     actor.drain_deferred_mutations();
     actor.expire_deferred_mutations();
     assert!(rx.try_recv().is_err(), "expired after 6 s");
-    assert!(actor.work.mutation_fence.contains(&id));
+    assert!(actor.work.ownership.fenced(&id));
 
     clock.advance(Duration::from_secs(4));
     actor.work.saving = true;
@@ -80,7 +80,7 @@ async fn queued_remove_expires_busy_after_ten_seconds() -> TestResult {
         EngineHandleError::from_engine_error(&answer),
         Some(EngineHandleError::Busy)
     );
-    assert!(actor.work.mutation_fence.is_empty());
+    assert!(!actor.work.ownership.fenced(&id));
     assert!(
         actor.work.disk_flush.is_some(),
         "held-back flush not re-armed"
@@ -126,7 +126,7 @@ async fn fence_blocks_moves_and_a_backward_clock_step_expires() -> TestResult {
     let (mut actor, tmp) = make_actor(&clock, "remove-fence-move")?;
     let downloads = tmp.0.join("downloads").to_string_lossy().into_owned();
     let id = add_seeding(&mut actor, downloads)?;
-    actor.work.torrent_jobs.insert(id);
+    actor.work.ownership.claim_job(id);
     let mut rx = queue_remove(&mut actor, id).await;
 
     let target = tmp.0.join("moved").to_string_lossy().into_owned();
@@ -148,6 +148,6 @@ async fn fence_blocks_moves_and_a_backward_clock_step_expires() -> TestResult {
         rx.try_recv()?.is_err(),
         "remove not expired after a clock step back"
     );
-    assert!(actor.work.mutation_fence.is_empty());
+    assert!(!actor.work.ownership.fenced(&id));
     Ok(())
 }

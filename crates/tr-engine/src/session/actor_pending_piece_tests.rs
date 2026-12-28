@@ -62,7 +62,7 @@ async fn move_defers_check_until_success_or_failure() -> TestResult {
             location(id, &target, true),
         )
         .await;
-        assert!(actor.work.pending_move_torrents.contains(&id));
+        assert!(actor.work.ownership.moving(&id));
         actor.work.disk_flush = None;
         actor.flush_wire_disk_if_needed(true);
         assert!(actor.work.pending_pieces.contains_key(&id));
@@ -83,7 +83,7 @@ async fn close_settles_move_then_checks_piece() -> TestResult {
     stage(&mut actor, id)?;
     let args = location(id, &tmp.0.join("destination"), true);
     let mut rx = send(&mut actor, EngineCommand::TorrentSetLocation, args).await;
-    assert!(actor.work.pending_move_torrents.contains(&id));
+    assert!(actor.work.ownership.moving(&id));
     let limit = Instant::now() + Duration::from_secs(5);
     actor.settle_jobs((limit, limit)).await;
     rx.try_recv()??;
@@ -111,7 +111,7 @@ async fn failed_remove_restores_check_unless_data_was_deleted() -> TestResult {
         std::fs::create_dir(dir.join(format!("{hex}.torrent")))?;
         let args = args(id, vec![("delete_local_data", delete.into())]);
         let mut rx = send(&mut actor, EngineCommand::TorrentRemove, args).await;
-        assert!(actor.work.torrent_jobs.contains(&id));
+        assert!(actor.work.ownership.job_running(&id));
         assert!(answer(&mut actor, &mut rx).await.is_err());
         if !delete {
             assert!(actor.work.pending_pieces.contains_key(&id));

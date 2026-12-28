@@ -30,14 +30,14 @@ impl SessionActor {
             }
             let t = self.tel();
             t.verify_superseded = t.verify_superseded.saturating_add(1);
-            self.work.torrent_jobs.remove(&id);
+            self.work.ownership.release_job(&id);
             self.pump_layouts();
             return;
         }
         let (mut next, step, any_found, verified_root, _) = match c.result {
             Ok(v) => v,
             Err(error) => {
-                self.work.torrent_jobs.remove(&id);
+                self.work.ownership.release_job(&id);
                 self.fail_torrent_io(id, IoFault::Verify, &error.to_string(), now);
                 self.pump_layouts();
                 let _ = self.start_verify();
@@ -58,7 +58,7 @@ impl SessionActor {
             && any_found == Some(false)
             && let Some(hash) = self.preserved_unmounted_hash(id)
         {
-            self.work.torrent_jobs.remove(&id);
+            self.work.ownership.release_job(&id);
             self.stop_faulted_torrent(id, now, |e| {
                 e.flags.local_error = Some("No data found!".into());
             });
@@ -130,10 +130,10 @@ impl SessionActor {
             return;
         }
         if let Some(work) = next {
-            // A queued remove fences the torrent: pause between steps so the remove can run.
-            let fenced = self.work.mutation_fence.contains(&id);
+            // Pause between steps so the queued mutation can run.
+            let fenced = self.work.ownership.fenced(&id);
             if fenced || self.work.reserve().is_err() || !self.work.disk.has_capacity() {
-                self.work.torrent_jobs.remove(&id);
+                self.work.ownership.release_job(&id);
                 self.work.verifying = VerifySlot::Paused(id, vgen, work);
                 self.pump_layouts();
             } else {
@@ -141,12 +141,12 @@ impl SessionActor {
                 let open = work.files.open_count();
                 let job = move || Ok(start::step_verify_work(work));
                 if self.dispatch_verify(id, vgen, progress, open, job).is_err() {
-                    self.work.torrent_jobs.remove(&id);
+                    self.work.ownership.release_job(&id);
                     self.pump_layouts();
                 }
             }
         } else {
-            self.work.torrent_jobs.remove(&id);
+            self.work.ownership.release_job(&id);
             self.pump_layouts();
         }
     }

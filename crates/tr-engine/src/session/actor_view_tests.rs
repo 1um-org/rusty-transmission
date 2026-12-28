@@ -323,14 +323,13 @@ async fn set_files_unwanted_updates_dnd_mask_and_emits_changed() -> TestResult {
         .into_iter()
         .collect(),
     );
-    let jobs = BTreeSet::new();
     let mut commands = TorrentCommands {
         state: &mut actor.inbox.state,
         config: &actor.inbox.config,
         seams: &actor.inbox.seams,
         discovery: &mut actor.network.discovery,
         dns: None,
-        torrent_jobs: &jobs,
+        job_running: &|_| false,
     };
     let reply = commands.set(&args)?;
     assert!(reply.events.contains(&EngineEvent::TorrentChanged(rpc)));

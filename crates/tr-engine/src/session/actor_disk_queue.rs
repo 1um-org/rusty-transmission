@@ -36,7 +36,7 @@ pub struct QueuedMutation {
 
 impl SessionActor {
     /// Runs a mutation now, or queues it (FIFO, bounded) while one of its torrents holds a
-    /// `torrent_jobs` slot (e.g. the post-verify path refresh or a wire flush), is moving, or is
+    /// disk job slot (e.g. the post-verify path refresh or a wire flush), is moving, or is
     /// fenced by an earlier queued mutation; a remove also queues while a save is pending.
     /// Selections that match no torrent change no state and run now.
     pub(super) fn submit_mutation(&mut self, kind: MutationKind, args: Value, reply: Reply<Value>) {
@@ -58,11 +58,10 @@ impl SessionActor {
         let ids = self.selected(&queued.args);
         // `slot_taken` covers the active fence too, so a later mutation of a fenced torrent always
         // queues behind the earlier one; a drain clears the fence and rebuilds it in order.
-        let blocked = ids.iter().any(|id| {
-            self.work.slot_taken(id)
-                || self.work.mutation_fence.contains(id)
-                || self.work.pending_move_torrents.contains(id)
-        });
+        let ownership = &self.work.ownership;
+        let blocked = ids
+            .iter()
+            .any(|id| ownership.slot_taken(id) || ownership.moving(id));
         let saving = self.work.saving && queued.kind == MutationKind::Remove;
         if ids.is_empty() || !(saving || blocked) {
             self.run_mutation(queued);
@@ -70,7 +69,7 @@ impl SessionActor {
         }
         match self.reload_pin.defer_mutation(queued) {
             Ok(()) => {
-                self.work.mutation_fence.extend(ids);
+                self.work.ownership.fence(ids);
                 true
             }
             Err(queued) => {
@@ -95,7 +94,7 @@ impl SessionActor {
         if self
             .selected(args)
             .iter()
-            .any(|id| self.work.mutation_fence.contains(id))
+            .any(|id| self.work.ownership.fenced(id))
         {
             return Err(busy("torrent mutation pending"));
         }
@@ -113,7 +112,7 @@ impl SessionActor {
         self.retry_deferred_mutations(true);
     }
 
-    /// Any completion can free a save or a `torrent_jobs` slot or a move a queued mutation waits on.
+    /// Any completion can free a save or a disk job slot or a move a queued mutation waits on.
     pub(super) fn drain_mutations_after_completion(&mut self) {
         if !self.work.saving {
             self.drain_deferred_mutations();
@@ -139,7 +138,7 @@ impl SessionActor {
             return;
         }
         let now_ms = self.inbox.seams.clock.now_millis();
-        self.work.mutation_fence.clear();
+        self.work.ownership.clear_fences();
         let mut resume = resume_if_still_queued;
         for q in queued {
             // A wall clock stepped backwards counts as expired, so the wait stays bounded.

@@ -92,7 +92,7 @@ impl SessionActor {
             config: &self.inbox.config,
             seams: &self.inbox.seams,
             discovery: &mut self.network.discovery,
-            torrent_jobs: &self.work.torrent_jobs,
+            job_running: &|id| self.work.ownership.job_running(id),
             dns,
         })
     }
@@ -121,7 +121,7 @@ impl SessionActor {
         for t in &tickets {
             self.work.close_torrent_files(t.id);
             self.cancel_paused_verify(t.id);
-            self.work.pending_move_torrents.insert(t.id);
+            self.work.ownership.begin_move(t.id);
         }
         let complete = tickets.clone();
         let cb = move |r: Res<(Res<Vec<MoveResult>>, OpenFilesDeltas)>| {
@@ -139,7 +139,7 @@ impl SessionActor {
             self.with_ctx_unit(|c| c.mark_move_started(&tickets));
         } else {
             for t in &tickets {
-                self.work.pending_move_torrents.remove(&t.id);
+                self.work.ownership.end_move(&t.id);
             }
             self.with_ctx_unit(|c| c.cancel_move(tickets));
         }
@@ -149,7 +149,7 @@ impl SessionActor {
         super::actor_telemetry::sync::fold_file_deltas(&mut self.telemetry.process, done.deltas);
         self.work.pending_moves = self.work.pending_moves.saturating_sub(1);
         for t in &tickets {
-            self.work.pending_move_torrents.remove(&t.id);
+            self.work.ownership.end_move(&t.id);
         }
         let (mut faults, moved) = (0, results.iter().flatten().any(Result::is_ok));
         self.with_torrents(reply, |ctx| ctx.finish_move(tickets, results, &mut faults));
@@ -186,7 +186,7 @@ impl SessionActor {
         };
         let (ids, job, cancel, stopping) = (plan.ids, plan.job, plan.cancel, plan.stopping);
         let (drain_pending, disconnect) = (plan.drain_pending, plan.disconnect);
-        let submitted = if ids.iter().any(|id| self.work.slot_taken(id)) {
+        let submitted = if ids.iter().any(|id| self.work.ownership.slot_taken(id)) {
             Err(super::busy("torrent disk operation already pending"))
         } else {
             self.work.reserve_handle().and_then(|handle| {
@@ -228,7 +228,9 @@ impl SessionActor {
                 }
             }
         }
-        self.work.torrent_jobs.extend(track);
+        for id in track {
+            self.work.ownership.claim_job(id);
+        }
         self.announce_stopped(&announce);
     }
     fn cancel_torrent_disk(&mut self, cancel: Option<TorrentDiskCancel>) {
@@ -237,7 +239,9 @@ impl SessionActor {
         }
     }
     pub(super) fn finish_torrent_disk(&mut self, done: DiskDone) {
-        self.work.torrent_jobs.retain(|id| !done.ids.contains(id));
+        for id in &done.ids {
+            self.work.ownership.release_job(id);
+        }
         let plans = &mut self.network.dial.want_plans;
         plans.retain(|id, _| !done.ids.contains(id));
         match done.result {

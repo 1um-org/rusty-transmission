@@ -84,7 +84,7 @@ impl SessionActor {
     /// Torrents with a running job, move, or queued writes; their unverified blocks are unsafe.
     fn in_flight(&self) -> BTreeSet<TorrentId> {
         let w = &self.work;
-        let a = w.torrent_jobs.iter().chain(&w.pending_move_torrents);
+        let a = w.ownership.jobs().chain(w.ownership.moves());
         a.chain(w.pending_pieces.keys()).copied().collect()
     }
 
@@ -154,7 +154,7 @@ impl SessionActor {
                 || self.work.pending_moves != 0
                 || self.work.reloading_blocklist
                 || !self.work.pending_adds.is_empty()
-                || !self.work.torrent_jobs.is_empty()
+                || self.work.ownership.has_jobs()
                 || self.work.saving
                 || self.work.syncing_torrents != 0
                 || self.work.portmap_in_flight != 0;
@@ -182,11 +182,11 @@ impl SessionActor {
         self.settle_jobs(limits).await;
         self.drain_deferred_mutations();
         let stopped = self.prepare_stopped();
-        let mut unsettled = self.work.torrent_jobs.clone();
+        let mut unsettled: BTreeSet<_> = self.work.ownership.jobs().copied().collect();
         if let VerifySlot::Running(id, ..) = self.work.verifying {
             unsettled.remove(&id); // A verify only reads.
         }
-        unsettled.extend(&self.work.pending_move_torrents);
+        unsettled.extend(self.work.ownership.moves());
         self.sync_disk_stats();
         let SessionActor {
             inbox,
@@ -253,7 +253,7 @@ impl SessionActor {
                 self.work.retry_moves.remove(&id);
                 continue;
             }
-            if self.work.pending_move_torrents.contains(&id)
+            if self.work.ownership.moving(&id)
                 || self.work.pending_pieces.contains_key(&id)
                 || self.inbox.state.cache.has_torrent_blocks(id.0)
                 || matches!(entry.torrent.state, TorrentState::Relocating(_))

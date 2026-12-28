@@ -48,7 +48,7 @@ pub(super) struct TorrentCommands<'a> {
     pub seams: &'a EngineSeams,
     pub discovery: &'a mut DiscoveryMediator,
     pub dns: Option<&'a mut DnsProcPool>,
-    pub torrent_jobs: &'a BTreeSet<TorrentId>,
+    pub job_running: &'a dyn Fn(&TorrentId) -> bool,
 }
 
 pub(super) struct TorrentReply {

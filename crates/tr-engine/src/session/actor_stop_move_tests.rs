@@ -83,7 +83,7 @@ pub(super) async fn verify_queue_drains_cached_blocks_for_second_verify() -> Tes
 
     actor.start_verify()?;
     assert!(
-        actor.work.torrent_jobs.is_empty(),
+        !actor.work.ownership.has_jobs(),
         "verify waits for BlockCache drain"
     );
     actor.flush_wire_disk_if_needed(true);
@@ -117,8 +117,8 @@ pub(super) async fn verify_queue_drains_cached_blocks_for_second_verify() -> Tes
     Ok(())
 }
 
-/// P1-22 + P1-24 + P1-35: both orderings (VerifiedPaths first vs wire completion while `torrent_jobs` holds `id`)
-/// execute exactly one CompleteMove and persist cleanly across restart.
+/// P1-22 + P1-24 + P1-35: both orderings (VerifiedPaths first or wire completion while its slot
+/// is held) execute exactly one CompleteMove and persist cleanly across restart.
 pub(super) async fn complete_move_ordering(wire_while_busy: bool) -> TestResult {
     let clock = ManualClock::new(200_002_000 + i64::from(wire_while_busy) * 1_000);
     let (mut actor, dir) = actor(&clock)?;
@@ -164,7 +164,7 @@ pub(super) async fn complete_move_ordering(wire_while_busy: bool) -> TestResult 
         recv_one(&mut actor).await?;
     }
     assert!(
-        actor.work.torrent_jobs.contains(&id) && actor.work.pending == 1,
+        actor.work.ownership.job_running(&id) && actor.work.pending == 1,
         "VerifiedPaths in flight"
     );
 
@@ -180,20 +180,20 @@ pub(super) async fn complete_move_ordering(wire_while_busy: bool) -> TestResult 
     if !wire_while_busy {
         recv_one(&mut actor).await?; // VerifiedPaths completes first
         assert!(
-            !actor.work.torrent_jobs.contains(&id)
+            !actor.work.ownership.job_running(&id)
                 && inc.join("f0.part").is_file()
                 && !dl.join("f0").exists()
         );
         stage_wire(&mut actor)?;
         assert_eq!(actor.work.wire_disk_active, 1);
     } else {
-        stage_wire(&mut actor)?; // wire completion staged while torrent_jobs holds id
+        stage_wire(&mut actor)?; // wire completion staged while the disk job slot is held
         assert_eq!(
             actor.work.wire_disk_active, 0,
-            "must defer while torrent_jobs holds id"
+            "must defer while the disk job slot is held"
         );
         assert!(actor.work.pending_pieces.contains_key(&id));
-        recv_one(&mut actor).await?; // VerifiedPaths releases torrent_jobs and flushes wire
+        recv_one(&mut actor).await?; // VerifiedPaths releases the disk job slot and flushes wire
         assert_eq!(actor.work.wire_disk_active, 1);
     }
     pump_all(&mut actor, false).await?;
@@ -201,12 +201,12 @@ pub(super) async fn complete_move_ordering(wire_while_busy: bool) -> TestResult 
     assert_eq!(
         (
             actor.work.pending_moves,
-            actor.work.pending_move_torrents.len(),
+            actor.work.ownership.moves().len(),
             actor.work.pending_verify_moves.len()
         ),
         (0, 0, 0)
     );
-    assert!(actor.work.torrent_jobs.is_empty());
+    assert!(!actor.work.ownership.has_jobs());
     let e = actor.inbox.state.torrents.torrents.get(&id).ok_or("e")?;
     assert!(e.torrent.checked_pieces.has_all() && e.torrent.state == TorrentState::Running);
     assert!(
@@ -268,7 +268,7 @@ async fn layout_survives_torrent_set_and_invalidation_during_wire_disk_job() -> 
         Ok(())
     };
     flush(&mut a, 0, &p0)?;
-    assert!(a.work.torrent_jobs.contains(&id));
+    assert!(a.work.ownership.job_running(&id));
     // (a) Non-layout torrent_set (rate uncap) must NOT tear down the live layout.
     let mut args = Map::new();
     args.insert("ids".into(), Value::Array(vec![Value::from(id.0)]));
@@ -277,7 +277,7 @@ async fn layout_survives_torrent_set_and_invalidation_during_wire_disk_job() -> 
     let (tx, _rx) = tokio::sync::oneshot::channel();
     a.with_torrents(tx, |c| c.set(&Value::Object(args)));
     assert!(a.network.layouts.contains_key(&id));
-    // (b) Explicit layout invalidation + completion racing with `torrent_jobs` must recover.
+    // (b) Explicit layout invalidation + completion racing with a disk job must recover.
     a.invalidate_layout(id);
     let ep = a.network.local.reserve_layout(id);
     let e = a.inbox.state.torrents.torrents.get(&id).ok_or("e")?;
@@ -285,7 +285,7 @@ async fn layout_survives_torrent_set_and_invalidation_during_wire_disk_job() -> 
     let ready = crate::session::on_io::resolve_layout(spec, a.inbox.config.profile)?;
     a.finish_layout(id, ep, Ok(ready));
     pump_all(&mut a, false).await?;
-    assert!(a.work.torrent_jobs.is_empty() && a.network.layouts.contains_key(&id));
+    assert!(!a.work.ownership.has_jobs() && a.network.layouts.contains_key(&id));
     // Subsequent wire write + verification after layout recovery completes the torrent.
     flush(&mut a, 1, &p1)?;
     pump_all(&mut a, false).await?;

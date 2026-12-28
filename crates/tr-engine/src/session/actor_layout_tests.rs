@@ -227,7 +227,7 @@ async fn start_verify_arms_flush_for_subpiece_cached_blocks() -> TestResult {
     assert!(actor.work.disk_flush.is_none());
     actor.start_verify()?;
     assert!(actor.work.disk_flush.is_some());
-    assert!(actor.work.torrent_jobs.is_empty());
+    assert!(!actor.work.ownership.has_jobs());
     Ok(())
 }
 

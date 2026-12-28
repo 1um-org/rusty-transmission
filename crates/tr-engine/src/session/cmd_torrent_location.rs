@@ -160,7 +160,7 @@ pub(super) fn restore_removed_entry(
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::BTreeSet, fs, path::PathBuf};
+    use std::{fs, path::PathBuf};
 
     use bytes::Bytes;
     use tr_codec::metainfo::{MakemetaInput, makemeta, parse_torrent};
@@ -201,7 +201,7 @@ mod tests {
             allow_any_fetch_target: false,
             allowed_redirect_origins: Vec::new(),
         };
-        let (seams, jobs) = (EngineSeams::default(), BTreeSet::new());
+        let seams = EngineSeams::default();
         let mut st = StartupState::load(&cfg, &seams)?;
         let h = [sha1_digest(&vec![7u8; 16_384])];
         let meta = parse_torrent(&makemeta(&MakemetaInput {
@@ -231,7 +231,7 @@ mod tests {
             seams: &seams,
             discovery: &mut disc,
             dns: None,
-            torrent_jobs: &jobs,
+            job_running: &|_| false,
         };
         let dl_s = dl.to_string_lossy().into_owned();
         let mv = object([

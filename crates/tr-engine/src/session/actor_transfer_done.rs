@@ -39,7 +39,7 @@ impl SessionActor {
         }
         for (item, checks) in done.results {
             let (id, writes) = (item.id, item.writes);
-            self.work.torrent_jobs.remove(&id);
+            self.work.ownership.release_job(&id);
             let pieces = match item.pieces {
                 Ok(pieces) => pieces,
                 Err(error) => {

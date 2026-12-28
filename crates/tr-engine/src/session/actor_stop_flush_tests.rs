@@ -53,7 +53,7 @@ fn flush_in_flight(actor: &mut SessionActor, dir: &Dir, data: &[u8]) -> TestResu
     actor.stage_pieces(id, vec![0])?;
     actor.flush_wire_disk_if_needed(true);
     assert!(
-        actor.work.torrent_jobs.contains(&id),
+        actor.work.ownership.job_running(&id),
         "flush must be in flight"
     );
     Ok(id)
@@ -93,7 +93,7 @@ pub(super) async fn recv_one(actor: &mut SessionActor) -> TestResult {
 
 async fn deliver_flush(actor: &mut SessionActor) -> TestResult {
     recv_one(actor).await?;
-    assert!(actor.work.torrent_jobs.is_empty() && actor.work.wire_disk_active == 0);
+    assert!(!actor.work.ownership.has_jobs() && actor.work.wire_disk_active == 0);
     Ok(())
 }
 

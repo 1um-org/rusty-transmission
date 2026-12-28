@@ -34,7 +34,7 @@ impl SessionActor {
             true,
         );
         let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
-            self.work.torrent_jobs.remove(&id);
+            self.work.ownership.release_job(&id);
             self.work.pending_verify_moves.remove(&id);
             return;
         };
@@ -66,7 +66,7 @@ impl SessionActor {
             })
             .collect();
         self.work.close_torrent_files(id);
-        self.work.torrent_jobs.insert(id);
+        self.work.ownership.claim_job(id);
         if let Some(prev) = pending_move {
             self.work.pending_verify_moves.insert(id, prev);
         }
@@ -93,7 +93,7 @@ impl SessionActor {
             }))
         });
         if submitted.is_err() {
-            self.work.torrent_jobs.remove(&id);
+            self.work.ownership.release_job(&id);
             self.work.pending_verify_moves.remove(&id);
             self.pump_layouts();
             if finished {
@@ -108,8 +108,8 @@ impl SessionActor {
 
     pub(in crate::session) fn finish_verified_paths(&mut self, done: VerifiedPathsDone) {
         let id = done.id;
-        // Release `torrent_jobs` BEFORE deferred moves or layout invalidation.
-        self.work.torrent_jobs.remove(&id);
+        // Release the disk job slot before deferred moves or layout invalidation.
+        self.work.ownership.release_job(&id);
         let pending_move = self
             .work
             .pending_verify_moves
@@ -174,8 +174,7 @@ impl SessionActor {
     }
 
     fn stranded_move_dest(&self, id: TorrentId) -> Option<(tr_codec::InfoHash, PathBuf, bool)> {
-        if self.work.pending_move_torrents.contains(&id) || self.work.retry_moves.contains_key(&id)
-        {
+        if self.work.ownership.moving(&id) || self.work.retry_moves.contains_key(&id) {
             return None;
         }
         let e = self.inbox.state.torrents.torrents.get(&id)?;

@@ -16,6 +16,9 @@ use std::path::{Path, PathBuf};
 use std::{future::Future, io};
 use tokio::{runtime::Handle, sync::mpsc, time::Instant};
 use tr_codec::{InfoHash, json::Value};
+#[path = "actor_disk_ownership.rs"]
+mod disk_ownership;
+use disk_ownership::DiskOwnership;
 #[path = "actor_work_verify.rs"]
 mod verify;
 pub(super) use verify::{VerifyCompletion, VerifyOut, VerifySlot, VerifyWork};
@@ -102,10 +105,7 @@ pub(super) struct Work {
     pub(super) reloading_blocklist: bool,
     pub(super) blocklist_updates: usize,
     pub(super) portmap_in_flight: usize,
-    pub(super) torrent_jobs: BTreeSet<TorrentId>,
-    /// Torrents selected by a queued `torrent_remove`: no new `torrent_jobs` slot is taken for them.
-    pub(super) mutation_fence: BTreeSet<TorrentId>,
-    pub(super) pending_move_torrents: BTreeSet<TorrentId>,
+    pub(super) ownership: DiskOwnership,
     pub(super) retry_moves: BTreeMap<TorrentId, (bool, u8)>,
     pub(super) pending_verify_moves: BTreeMap<TorrentId, Completeness>,
     pub(super) layout_invalidated: BTreeSet<TorrentId>,
@@ -154,9 +154,7 @@ impl Work {
             reloading_blocklist: false,
             blocklist_updates: 0,
             portmap_in_flight: 0,
-            torrent_jobs: BTreeSet::new(),
-            mutation_fence: BTreeSet::new(),
-            pending_move_torrents: BTreeSet::new(),
+            ownership: DiskOwnership::default(),
             retry_moves: BTreeMap::new(),
             pending_verify_moves: BTreeMap::new(),
             layout_invalidated: BTreeSet::new(),
@@ -201,16 +199,12 @@ impl Work {
             }
         }
     }
-    /// A torrent job slot is held, or a queued `torrent_remove` fences new ones.
-    pub(super) fn slot_taken(&self, id: &TorrentId) -> bool {
-        self.torrent_jobs.contains(id) || self.mutation_fence.contains(id)
-    }
     pub(super) fn cancel_verify(&mut self, id: TorrentId, p: &mut ProcessTelemetry) {
         if let VerifySlot::Paused(_, _, w) = &mut self.verifying {
             fold_files(p, &mut w.files);
         }
         self.verifying = VerifySlot::Idle;
-        self.torrent_jobs.remove(&id);
+        self.ownership.release_job(&id);
         self.pending_verify_moves.remove(&id);
     }
     /// Prunes idle files; folds every counter delta before any worker is dropped.

@@ -99,7 +99,7 @@ impl TorrentCommands<'_> {
     }
 
     pub(super) fn ensure_not_busy(&self, ids: &[TorrentId]) -> Result<(), EngineError> {
-        if ids.iter().any(|id| self.torrent_jobs.contains(id)) {
+        if ids.iter().any(self.job_running) {
             Err(busy())
         } else {
             self.ensure_not_relocating(ids)

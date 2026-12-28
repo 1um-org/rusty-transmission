@@ -71,7 +71,7 @@ impl SessionActor {
         let waiting = work
             .pending_pieces
             .keys()
-            .any(|id| !work.pending_move_torrents.contains(id));
+            .any(|id| !work.ownership.moving(id));
         if (waiting || verify_cached) && self.work.disk_flush.is_none() {
             self.work.disk_flush = Some(Instant::now() + Duration::from_millis(50));
         }
@@ -88,12 +88,16 @@ impl SessionActor {
             return self.rearm_disk_flush();
         }
         let cache_full = self.inbox.state.cache.needs_trim(&self.inbox.state.blocks);
-        let (pending, moving) = (&self.work.pending_pieces, &self.work.pending_move_torrents);
-        let pending = pending.iter().filter(|(id, _)| !moving.contains(id));
+        let pending = self
+            .work
+            .pending_pieces
+            .iter()
+            .filter(|(id, _)| !self.work.ownership.moving(id));
         let pending_n: usize = pending.map(|(_, pieces)| pieces.len()).sum();
         let active = self.inbox.state.torrents.verify.active().map(|(v, _)| v);
-        let verify_flush = active
-            .filter(|v| !self.work.slot_taken(v) && self.inbox.state.cache.has_torrent_blocks(v.0));
+        let verify_flush = active.filter(|v| {
+            !self.work.ownership.slot_taken(v) && self.inbox.state.cache.has_torrent_blocks(v.0)
+        });
         if !(cache_full
             || pending_n >= WIRE_BATCH_PIECES
             || (force && pending_n > 0)
@@ -117,7 +121,7 @@ impl SessionActor {
         let mut pending = Vec::new();
         let work = &self.work;
         let keys = work.pending_pieces.keys().copied();
-        let mut ready: Vec<_> = keys.filter(|id| !work.slot_taken(id)).collect();
+        let mut ready: Vec<_> = keys.filter(|id| !work.ownership.slot_taken(id)).collect();
         if let Some(vid) = verify_flush
             && !ready.contains(&vid)
         {
@@ -161,7 +165,7 @@ impl SessionActor {
             };
             let writes = self.inbox.state.cache.take_torrent_blocks(id.0);
             if !writes.is_empty() || check.is_some() {
-                self.work.torrent_jobs.insert(id);
+                self.work.ownership.claim_job(id);
                 pending.push((id, writes.clone(), pieces));
                 items.push(WireDiskJob {
                     id,
@@ -183,7 +187,8 @@ impl SessionActor {
         {
             let work = &self.work;
             let cache = &mut self.inbox.state.cache;
-            let Some((tid, writes)) = cache.take_evictable(|t| work.slot_taken(&TorrentId(t)))
+            let Some((tid, writes)) =
+                cache.take_evictable(|t| work.ownership.slot_taken(&TorrentId(t)))
             else {
                 break;
             };
@@ -203,7 +208,7 @@ impl SessionActor {
             };
             match spec {
                 Ok(spec) => {
-                    self.work.torrent_jobs.insert(id);
+                    self.work.ownership.claim_job(id);
                     pending.push((id, writes.clone(), Vec::new()));
                     items.push(WireDiskJob {
                         id,

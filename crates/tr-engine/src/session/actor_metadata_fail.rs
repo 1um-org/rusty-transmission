@@ -25,7 +25,7 @@ impl SessionActor {
         torrent: TorrentId,
         now_ms: u64,
     ) {
-        if self.network.metadata.contains_key(&torrent) || self.work.torrent_jobs.contains(&torrent)
+        if self.network.metadata.contains_key(&torrent) || self.work.ownership.job_running(&torrent)
         {
             return;
         }

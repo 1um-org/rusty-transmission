@@ -66,7 +66,7 @@ async fn layout_spec_error_faults_head_and_starts_next_verify() -> Result<(), Bo
     assert!(e.torrent.state == TorrentState::Stopped && err.is_some_and(|m| m.contains("dir")));
     assert_eq!(active(&actor), Some(good));
     assert!(matches!(actor.work.verifying, VerifySlot::Running(id, ..) if id == good));
-    assert!(actor.work.torrent_jobs.contains(&good));
+    assert!(actor.work.ownership.job_running(&good));
     Ok(())
 }
 

@@ -100,7 +100,7 @@ async fn disk_mutations_wait_for_an_internal_torrent_job_instead_of_failing_busy
     ];
     let mut answered = Vec::new();
     for (name, make, args) in cases {
-        actor.work.torrent_jobs.insert(id);
+        actor.work.ownership.claim_job(id);
         let mut rx = send(&mut actor, make, args).await;
         if let Ok(answer) = rx.try_recv() {
             answered.push(format!("{name}: {answer:?}"));
@@ -123,10 +123,10 @@ async fn a_later_mutation_of_a_fenced_torrent_queues_behind_the_earlier_one() ->
     let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
     let elsewhere = tmp.0.join("elsewhere");
     std::fs::create_dir_all(&elsewhere)?;
-    actor.work.torrent_jobs.insert(id);
+    actor.work.ownership.claim_job(id);
     let set = EngineCommand::TorrentSetLocation;
     let mut first = send(&mut actor, set, location(id, &elsewhere, false)).await;
-    actor.work.torrent_jobs.remove(&id);
+    actor.work.ownership.release_job(&id);
     let mut second = send(&mut actor, EngineCommand::TorrentRenamePath, rename(id)).await;
     assert!(
         pending(&mut first) && pending(&mut second),
@@ -135,7 +135,7 @@ async fn a_later_mutation_of_a_fenced_torrent_queues_behind_the_earlier_one() ->
 
     actor.drain_deferred_mutations();
     assert!(
-        actor.work.torrent_jobs.contains(&id),
+        actor.work.ownership.job_running(&id),
         "the first mutation did not start"
     );
     assert!(pending(&mut second), "the second ran beside the first");
@@ -151,7 +151,7 @@ async fn a_moving_torrent_queues_mutations_until_the_move_finishes() -> TestResu
     let clock = ManualClock::new(30_000_000);
     let (mut actor, tmp) = make_actor(&clock, "mutation-moving")?;
     let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
-    actor.work.pending_move_torrents.insert(id);
+    actor.work.ownership.begin_move(id);
     let mut rx = send(&mut actor, EngineCommand::TorrentRenamePath, rename(id)).await;
     assert!(pending(&mut rx));
     actor.drain_deferred_mutations();
@@ -166,7 +166,7 @@ async fn a_queued_set_location_expires_busy_and_closing_answers_closed() -> Test
     let (mut actor, tmp) = make_actor(&clock, "mutation-expire")?;
     let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
     let elsewhere = tmp.0.join("elsewhere");
-    actor.work.torrent_jobs.insert(id);
+    actor.work.ownership.claim_job(id);
     let set = EngineCommand::TorrentSetLocation;
     let expiring = send(&mut actor, set, location(id, &elsewhere, false)).await;
     clock.advance(std::time::Duration::from_secs(10));
@@ -188,7 +188,7 @@ async fn mutation_tick_rearms_flush_when_a_fresh_mutation_leaves_queue() -> Test
     let clock = ManualClock::new(30_000_000);
     let (mut actor, tmp) = make_actor(&clock, "mutation-tick-resume")?;
     let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
-    actor.work.torrent_jobs.insert(id);
+    actor.work.ownership.claim_job(id);
     let mut rx = send(
         &mut actor,
         EngineCommand::TorrentSetLocation,
@@ -196,7 +196,7 @@ async fn mutation_tick_rearms_flush_when_a_fresh_mutation_leaves_queue() -> Test
     )
     .await;
     assert!(pending(&mut rx));
-    actor.work.torrent_jobs.remove(&id);
+    actor.work.ownership.release_job(&id);
     actor.work.pending_pieces.insert(id, vec![0]);
     actor.work.disk_flush = None;
 
@@ -215,11 +215,11 @@ async fn completion_drain_rejects_an_expired_mutation_before_running_it() -> Tes
     let clock = ManualClock::new(30_000_000);
     let (mut actor, tmp) = make_actor(&clock, "mutation-drain-expired")?;
     let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
-    actor.work.torrent_jobs.insert(id);
+    actor.work.ownership.claim_job(id);
     let mut rx = send(&mut actor, EngineCommand::TorrentRenamePath, rename(id)).await;
     assert!(pending(&mut rx));
     clock.advance(std::time::Duration::from_secs(10));
-    actor.work.torrent_jobs.remove(&id);
+    actor.work.ownership.release_job(&id);
 
     actor.drain_mutations_after_completion();
 
@@ -227,7 +227,7 @@ async fn completion_drain_rejects_an_expired_mutation_before_running_it() -> Tes
         rx.try_recv().ok().and_then(handle_error),
         Some(EngineHandleError::Busy),
     );
-    assert!(!actor.work.torrent_jobs.contains(&id));
+    assert!(!actor.work.ownership.job_running(&id));
     Ok(())
 }
 
@@ -254,7 +254,7 @@ async fn lost_wire_reply_releases_fence_and_faults_write() -> TestResult {
     use crate::disk::DiskJobKind;
     let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "lost-wire")?;
     let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
-    actor.work.torrent_jobs.insert(id);
+    actor.work.ownership.claim_job(id);
     actor.work.wire_disk_active = 1;
     actor
         .inbox
@@ -276,7 +276,7 @@ async fn lost_wire_reply_releases_fence_and_faults_write() -> TestResult {
         WireDiskDone::receive(Ok(rx), std::sync::mpsc::channel().1, pending, 0).await,
     );
     actor.sync_disk_stats();
-    assert!(!actor.work.torrent_jobs.contains(&id));
+    assert!(!actor.work.ownership.job_running(&id));
     assert_eq!(actor.work.wire_disk_active, 0);
     assert_eq!(actor.tel().disk_worker_failures, 1);
     assert_eq!(actor.tel().io_faults_by_kind, [0, 1, 0, 0]);
