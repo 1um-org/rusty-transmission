@@ -13,7 +13,7 @@ use crate::peer::PeerConnectionId;
 use crate::peer::wire::WireOptions;
 use crate::session::actor::{Completion, SessionActor, accepts_wire};
 use crate::session::on_io::{MetadataServeDone, can_serve_metadata, read_info_dict};
-use crate::torrent::TorrentId;
+use crate::torrent::{TorrentId, state::Privacy};
 
 use crate::session::actor::actor_metadata::MetadataDiskDone;
 
@@ -155,11 +155,13 @@ impl SessionActor {
             return Ok(());
         };
         let hash = entry.torrent.info_hash;
-        let info = entry.torrent.metainfo.as_ref().filter(|m| {
-            !m.is_private
-                && (1..=MAX_METADATA_SIZE).contains(&m.info_dict_size)
-                && (piece as usize) <= (m.info_dict_size - 1) / METADATA_PIECE_SIZE
-        });
+        let info = (entry.privacy() == Privacy::Public)
+            .then_some(entry.torrent.metainfo.as_ref())
+            .flatten()
+            .filter(|m| {
+                (1..=MAX_METADATA_SIZE).contains(&m.info_dict_size)
+                    && (piece as usize) <= (m.info_dict_size - 1) / METADATA_PIECE_SIZE
+            });
         let span = info.map(|m| (m.info_dict_offset, m.info_dict_size));
         let serve = &mut self.peer_work.serve;
         let Some((offset, len)) = span.filter(|_| serve.admit(peer, now)) else {

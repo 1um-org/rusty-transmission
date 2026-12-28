@@ -10,7 +10,7 @@ use crate::session::EngineConfig;
 use crate::session::scripts::ScriptEvent;
 use crate::spawner::DnsProcPool;
 use crate::torrent::completion::{self, CompletionIo, PieceCompletion};
-use crate::torrent::state::TorrentEntry;
+use crate::torrent::state::{Privacy, TorrentEntry};
 use crate::torrent::verify::apply_piece_result;
 
 use super::invalid;
@@ -126,11 +126,7 @@ pub struct MetadataServeDone {
 pub fn can_serve_metadata(entry: &TorrentEntry) -> bool {
     entry.torrent.state == crate::torrent::TorrentState::Running
         && !entry.flags.is_deleting
-        && !entry
-            .torrent
-            .metainfo
-            .as_ref()
-            .is_some_and(|m| m.is_private)
+        && entry.privacy() != Privacy::Private
 }
 
 /// Reads the whole info dictionary of `<hash>.torrent`; `None` when the file cannot supply it.

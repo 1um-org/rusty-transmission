@@ -15,9 +15,7 @@ use crate::session::on_peer::{PeerBook, PeerControl};
 use crate::session::settings;
 use crate::stats::telemetry::DiscoveryTelemetry;
 use crate::torrent::TorrentId;
-use crate::torrent::state::TorrentEntry;
-
-use super::is_private;
+use crate::torrent::state::{Privacy, TorrentEntry};
 
 impl PeerBook {
     /// Minimum seconds between DHT announces for the same torrent (25 minutes).
@@ -105,7 +103,7 @@ impl PeerBook {
         for peer in self.peers.values_mut() {
             if torrents
                 .get(&peer.connection.torrent)
-                .is_some_and(is_private)
+                .is_some_and(|e| e.privacy() == Privacy::Private)
             {
                 peer.wire.set_private(true);
                 peer.pex = PexPeerState::new();
@@ -124,7 +122,7 @@ impl PeerBook {
                 && (tor_len > 1 || !p.pex.is_due(i64::MIN))
                 && torrents
                     .get(&tid)
-                    .is_some_and(|e| e.torrent.has_metadata() && !is_private(e))
+                    .is_some_and(|e| e.privacy() == Privacy::Public)
             {
                 targets.push((id, tid, tor_len > 1));
             }

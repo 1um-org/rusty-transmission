@@ -11,7 +11,7 @@ use crate::session::on_peer::PeerControl;
 use crate::session::settings;
 use crate::torrent::TorrentId;
 use crate::torrent::limits::SessionLimitValues;
-use crate::torrent::state::{TorrentEntry, is_complete};
+use crate::torrent::state::{Privacy, TorrentEntry, is_complete};
 
 fn rechoke_cfg(
     entry: Option<&TorrentEntry>,
@@ -74,8 +74,7 @@ impl SessionActor {
             let Some(p) = n.book.get(id) else { continue };
             let entry = torrents.get(&tid);
             let done = entry.is_some_and(|e| is_complete(&e.torrent));
-            let priv_t =
-                entry.is_some_and(|e| e.torrent.metainfo.as_ref().is_some_and(|m| m.is_private));
+            let priv_t = entry.is_some_and(|e| e.privacy() == Privacy::Private);
             let (dl, ul) = (p.rates.download.rate(ms), p.rates.upload.rate(ms));
             groups.entry(tid).or_default().push(ChokePeerInput {
                 id,

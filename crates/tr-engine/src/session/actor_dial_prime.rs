@@ -9,7 +9,7 @@ use crate::peer::PeerConnectionId;
 use crate::seams::CLIENT_LTEP_NAME;
 use crate::session::actor::SessionActor;
 use crate::session::on_peer::{PeerControl, advertised_reqq};
-use crate::torrent::TorrentId;
+use crate::torrent::{TorrentId, state::Privacy};
 
 use super::actor_dial_pieces::{wanted_pieces, wants_more};
 
@@ -48,14 +48,11 @@ impl SessionActor {
             let have = data.checked_pieces.clone();
             let interested = wants_more(&wanted_pieces(entry), &have);
             let complete = have.size() > 0 && have.count() == have.size();
-            let metadata_size = data
-                .metainfo
-                .as_ref()
-                .filter(|m| {
-                    !m.is_private
-                        && (1..=tr_codec::wire::MAX_METADATA_SIZE).contains(&m.info_dict_size)
-                })
-                .map(|m| m.info_dict_size);
+            let metadata_size = (entry.privacy() == Privacy::Public)
+                .then_some(data.metainfo.as_ref())
+                .flatten()
+                .map(|m| m.info_dict_size)
+                .filter(|sz| (1..=tr_codec::wire::MAX_METADATA_SIZE).contains(sz));
             (
                 have,
                 interested,

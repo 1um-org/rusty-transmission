@@ -26,7 +26,10 @@ use crate::peer::{
 };
 use crate::spawner::ReactorTasks;
 use crate::stats::telemetry::DisconnectReason;
-use crate::torrent::{TorrentId, TorrentState, state::TorrentEntry};
+use crate::torrent::{
+    TorrentId, TorrentState,
+    state::{Privacy, TorrentEntry},
+};
 
 use super::settings::peer_limit_per_torrent;
 #[path = "on_peer_outbound.rs"]
@@ -124,7 +127,7 @@ impl PeerBook {
             blocklist,
         )?;
         let (mailbox, channels) = peer_io_channels(tasks.1);
-        let wire = PeerWire::new(private(entry), handshake.flags, 0);
+        let wire = PeerWire::new(entry.privacy() == Privacy::Private, handshake.flags, 0);
         let (peer_id, encrypted) = (
             handshake.peer_id,
             matches!(handshake.crypto, HandshakeCrypto::Rc4(_)),
@@ -272,8 +275,4 @@ impl PeerBook {
         }
         Ok(events)
     }
-}
-
-fn private(e: &TorrentEntry) -> bool {
-    e.torrent.metainfo.as_ref().is_some_and(|m| m.is_private)
 }

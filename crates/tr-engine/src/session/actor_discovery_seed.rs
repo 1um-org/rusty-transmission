@@ -11,7 +11,7 @@ use crate::discovery::announcer::{AnnounceEvent, TrackerRunState};
 use crate::session::cmd_torrent::cmd_torrent_storage::{
     allow_manual_ratio_restart, seed_limit_args,
 };
-use crate::torrent::state::{TorrentEntry, has_total_bytes, is_done};
+use crate::torrent::state::{Privacy, TorrentEntry, has_total_bytes, is_done};
 use crate::torrent::{TorrentId, TorrentState};
 
 const SEED_SCAN_PER_CALL: usize = 256;
@@ -142,12 +142,7 @@ pub(in crate::session) fn effective_trackers(
         .or_else(|| magnet.map(|m| &m.announce_list))
         .cloned()
         .unwrap_or_default();
-    if entry
-        .torrent
-        .metainfo
-        .as_ref()
-        .is_some_and(|m| !m.is_private)
-    {
+    if entry.privacy() == Privacy::Public {
         crate::session::settings::merge_default_trackers(raw, &mut list, false);
     }
     list

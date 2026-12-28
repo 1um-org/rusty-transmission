@@ -14,7 +14,7 @@ use crate::discovery::portmap::Portmap;
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
 use crate::peer::PeerSource;
-use crate::torrent::state::is_complete;
+use crate::torrent::state::{Privacy, is_complete};
 
 use super::{Completion, SessionActor, accepts_wire};
 
@@ -151,11 +151,7 @@ impl SessionActor {
                 let info_hash = entry.torrent.info_hash;
                 LpdTorrent {
                     info_hash,
-                    private: entry
-                        .torrent
-                        .metainfo
-                        .as_ref()
-                        .is_some_and(|m| m.is_private),
+                    private: entry.privacy() == Privacy::Private,
                     downloading: !is_complete(&entry.torrent),
                     announce_after: due.get(&info_hash).copied().unwrap_or_default(),
                 }
@@ -230,9 +226,7 @@ impl SessionActor {
             torrents
                 .id_by_hash(&hash)
                 .and_then(|id| torrents.torrents.get(&id))
-                .is_some_and(|e| {
-                    accepts_wire(e) && !e.torrent.metainfo.as_ref().is_some_and(|m| m.is_private)
-                })
+                .is_some_and(|e| accepts_wire(e) && e.privacy() != Privacy::Private)
         };
         let now = self.inbox.seams.clock.now_unix();
         let disc = &mut self.network.discovery;

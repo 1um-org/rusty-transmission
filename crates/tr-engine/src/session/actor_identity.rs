@@ -8,7 +8,7 @@ use crate::error::EngineError;
 use crate::peer::handshake::HandshakeTorrent;
 use crate::seams::RngMode;
 use crate::session::actor::SessionActor;
-use crate::torrent::state::TorrentEntry;
+use crate::torrent::state::Privacy;
 
 #[cfg(test)]
 #[path = "actor_test_boot.rs"]
@@ -63,14 +63,6 @@ impl PeerIdentity {
     }
 }
 
-fn is_private(entry: &TorrentEntry) -> bool {
-    entry
-        .torrent
-        .metainfo
-        .as_ref()
-        .is_some_and(|m| m.is_private)
-}
-
 impl SessionActor {
     /// `(peer_id, tracker key)` the torrent announces with.
     pub(in crate::session::actor) fn identity_of(&mut self, hash: InfoHash) -> (PeerId, u32) {
@@ -78,7 +70,7 @@ impl SessionActor {
         let entry = torrents
             .id_by_hash(&hash)
             .and_then(|id| torrents.torrents.get(&id));
-        if entry.is_some_and(is_private) {
+        if entry.is_some_and(|e| e.privacy() == Privacy::Private) {
             self.identity.of(hash)
         } else {
             (self.network.peer_id, self.network.tracker_key)
@@ -90,7 +82,13 @@ impl SessionActor {
         let torrents = self.inbox.state.torrents.torrents.values();
         let accepted: Vec<_> = torrents
             .filter(|e| self.accepts_handshake(e))
-            .map(|e| (e.torrent.id, e.torrent.info_hash, is_private(e)))
+            .map(|e| {
+                (
+                    e.torrent.id,
+                    e.torrent.info_hash,
+                    e.privacy() == Privacy::Private,
+                )
+            })
             .collect();
         accepted
             .into_iter()

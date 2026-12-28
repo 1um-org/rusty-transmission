@@ -3,6 +3,7 @@
 use crate::discovery::DhtEvent;
 use crate::error::EngineError;
 use crate::session::actor::{SessionActor, accepts_wire};
+use crate::torrent::state::Privacy;
 
 impl SessionActor {
     pub(in crate::session::actor) fn on_udp(
@@ -65,14 +66,7 @@ impl SessionActor {
             torrents
                 .id_by_hash(&hash)
                 .and_then(|id| torrents.torrents.get(&id))
-                .is_some_and(|entry| {
-                    accepts_wire(entry)
-                        && !entry
-                            .torrent
-                            .metainfo
-                            .as_ref()
-                            .is_some_and(|meta| meta.is_private)
-                })
+                .is_some_and(|entry| accepts_wire(entry) && entry.privacy() != Privacy::Private)
         };
         if let Some(event) = self
             .network

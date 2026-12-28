@@ -15,19 +15,15 @@ use crate::peer::wire::piece_io::{PieceCounts, PieceStatus};
 use crate::peer::wire::{WireEvent, WireOptions};
 use crate::peer::{BlockRequest, PeerConnectionId, PeerSource};
 use crate::session::on_io::on_block_received;
-use crate::torrent::state::TorrentEntry;
+use crate::torrent::state::{Privacy, TorrentEntry};
 
-use super::{PeerBook, PeerControl, private};
+use super::{PeerBook, PeerControl};
 
 #[path = "on_peer_wire_pex.rs"]
 mod on_peer_wire_pex;
 #[cfg(test)]
 #[path = "on_peer_wire_tests.rs"]
 mod tests;
-
-fn is_private(entry: &TorrentEntry) -> bool {
-    private(entry)
-}
 
 /// Duplicate-request cancel scans only run this close to completion.
 const ENDGAME_BLOCKS: usize = 512;
@@ -98,7 +94,7 @@ impl PeerBook {
         else {
             return Ok(PeerAction::Ignored);
         };
-        let private = private(input.entry);
+        let private = input.entry.privacy() == Privacy::Private;
         peer.wire.set_private(private);
         match event {
             WireEvent::Piece {

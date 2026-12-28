@@ -9,7 +9,10 @@ use tr_codec::InfoHash;
 use crate::discovery::dht::DhtTelemetryDetail;
 use crate::session::actor::{SessionActor, close_conn};
 use crate::session::on_peer::PeerBook;
-use crate::torrent::{TorrentId, state::TorrentEntry};
+use crate::torrent::{
+    TorrentId,
+    state::{Privacy, TorrentEntry},
+};
 
 const DHT_PAGE: usize = 32;
 const DHT_RETRY_MIN_SECS: i64 = 5;
@@ -185,8 +188,10 @@ impl SessionActor {
         if !self.accepts_handshake(entry) {
             return false;
         }
-        if let Some(meta) = entry.torrent.metainfo.as_ref() {
-            return !meta.is_private;
+        match entry.privacy() {
+            Privacy::Public => return true,
+            Privacy::Private => return false,
+            Privacy::Unknown => {}
         }
         if !PeerBook::tracker_first_enabled(&self.inbox.config.raw_settings, &self.inbox.seams.env)
         {

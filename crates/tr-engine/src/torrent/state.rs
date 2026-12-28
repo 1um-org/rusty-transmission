@@ -55,6 +55,14 @@ pub enum QueueDirection {
     Down,
 }
 
+/// Tri-state privacy classification derived from torrent metadata.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Privacy {
+    Unknown,
+    Public,
+    Private,
+}
+
 /// File wanted/priority indices queued for a magnet before metadata arrives.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PendingFileOptions {
@@ -153,6 +161,14 @@ impl TorrentEntry {
             "magnet"
         };
         format!("{}.{ext}", self.torrent.info_hash.to_hex())
+    }
+
+    pub fn privacy(&self) -> Privacy {
+        match self.torrent.metainfo.as_ref() {
+            None => Privacy::Unknown,
+            Some(m) if m.is_private => Privacy::Private,
+            Some(_) => Privacy::Public,
+        }
     }
 
     pub fn activity(&self, cfg: &QueueConfig) -> Activity {
