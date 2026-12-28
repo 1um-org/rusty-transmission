@@ -197,11 +197,11 @@ impl SessionActor {
         };
         let mut dh = DhPool::default();
         if !(outbound && mode == EncryptionMode::ClearPreferred)
-            && let Some(pair) = self.network.manager.hs_aux.0.pop_cached()
+            && let Some(pair) = self.network.manager.hs_aux.dh_pool.pop_cached()
         {
             dh.maybe_recycle_dh(pair, false);
         }
-        let feedback = Some(self.network.manager.hs_aux.2.clone());
+        let feedback = Some(self.network.manager.hs_aux.feedback_tx.clone());
         Ok(HandshakeContext {
             catalog,
             mode,
@@ -264,6 +264,7 @@ impl SessionActor {
             self.network.manager.telemetry_mut().note_metadata_reset();
         }
         self.work.clear_peer_uploads(peer);
+        self.peer_work.serve.forget_peer(peer);
         let st = &mut self.inbox.state;
         let mut ctl = PeerControl {
             manager: &mut self.network.manager,

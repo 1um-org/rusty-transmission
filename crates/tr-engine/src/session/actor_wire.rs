@@ -175,7 +175,7 @@ impl SessionActor {
         &mut self,
         event: PeerIoEvent,
         o: WireOptions,
-        now: i64,
+        now: u64,
         now_unix: i64,
         after: &mut Followups,
     ) -> Result<(), EngineError> {
@@ -205,7 +205,12 @@ impl SessionActor {
             .book
             .get(peer)
             .map(|a| a.connection.addr.socket_addr().ip());
-        let events = net.book.on_event(&mut control, event, o, now);
+        let events = net.book.on_event(
+            &mut control,
+            event,
+            o,
+            i64::try_from(now).unwrap_or(i64::MAX),
+        );
         if let (Err(error), Some(ip)) = (&events, ip) {
             log::debug!("Peer protocol error: {error}");
             self.strike_ip(ip, StrikeReason::Wire);
@@ -227,7 +232,7 @@ impl SessionActor {
                 let prev = entry.resume.uploaded.unwrap_or_default();
                 entry.resume.uploaded = Some(prev.saturating_add(piece_bytes));
                 entry.resume.activity_date = Some(now_unix);
-                entry.flags.touch_activity_mono(now.max(0) as u64);
+                entry.flags.touch_activity_mono(now);
                 entry.flags.mark_dirty(&mut entry.torrent);
                 entry.torrent.mark_changed(now_unix);
             }
@@ -236,7 +241,7 @@ impl SessionActor {
             self.disconnect_with(peer, DisconnectReason::StopOrShutdown);
             return Ok(());
         }
-        let (mut need_refill, mut avail_changed, ms) = (false, false, now.max(0) as u64);
+        let (mut need_refill, mut avail_changed) = (false, false);
         if let Ok(events) = events {
             for event in events {
                 need_refill |= matches!(
@@ -249,7 +254,7 @@ impl SessionActor {
                         | WireEvent::Reject(_)
                         | WireEvent::KeepAlive
                 );
-                match self.apply_wire_event(peer, torrent, event, o, ms, now_unix) {
+                match self.apply_wire_event(peer, torrent, event, o, now, now_unix) {
                     Ok(changed) => avail_changed |= changed,
                     Err(error) if crate::disk::cache::is_backpressure(&error) => {
                         self.set_pool_throttled(true);

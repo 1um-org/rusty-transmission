@@ -21,9 +21,13 @@ const UTP_PREF_CAP: usize = 4096;
 impl SessionActor {
     pub(in crate::session::actor) fn drain_handshake_feedback(&mut self) {
         let now = self.inbox.seams.clock.now_unix();
-        while let Ok(fb) = self.network.manager.hs_aux.3.try_recv() {
+        while let Ok(fb) = self.network.manager.hs_aux.feedback_rx.try_recv() {
             if let Some(pair) = fb.unconsumed_dh {
-                self.network.manager.hs_aux.0.maybe_recycle_dh(pair, false);
+                self.network
+                    .manager
+                    .hs_aux
+                    .dh_pool
+                    .maybe_recycle_dh(pair, false);
             }
             if fb.utp_failed
                 && let Some((_, peer)) = fb.target
@@ -37,20 +41,25 @@ impl SessionActor {
     }
 
     pub(in crate::session::actor) fn note_utp_failed(&mut self, addr: SocketAddr, now: i64) {
-        let prefs = &mut self.network.manager.hs_aux.1;
+        let prefs = &mut self.network.manager.hs_aux.utp_prefs;
         if prefs.len() >= UTP_PREF_CAP && !prefs.contains_key(&addr) {
-            prefs.retain(|_, e| now < e.3 || now.saturating_sub(e.2) <= TCP_PREF_TTL_SEC);
+            prefs.retain(|_, e| {
+                now < e.prefer_tcp_until || now.saturating_sub(e.last_failure) <= TCP_PREF_TTL_SEC
+            });
             if prefs.len() >= UTP_PREF_CAP {
                 return;
             }
         }
         let e = prefs.entry(addr).or_default();
-        if now >= e.3 && e.2 != 0 && now.saturating_sub(e.2) > TCP_PREF_TTL_SEC {
-            *e = (0, false, 0, 0);
+        if now >= e.prefer_tcp_until
+            && e.last_failure != 0
+            && now.saturating_sub(e.last_failure) > TCP_PREF_TTL_SEC
+        {
+            *e = Default::default();
         }
-        (e.0, e.2) = (e.0.saturating_add(1), now);
-        if e.0 >= UTP_FAIL_THRESHOLD {
-            e.3 = now.saturating_add(TCP_PREF_TTL_SEC);
+        (e.failures, e.last_failure) = (e.failures.saturating_add(1), now);
+        if e.failures >= UTP_FAIL_THRESHOLD {
+            e.prefer_tcp_until = now.saturating_add(TCP_PREF_TTL_SEC);
         }
     }
 
@@ -60,19 +69,19 @@ impl SessionActor {
         tr: TransportKind,
         now: i64,
     ) {
-        let prefs = &mut self.network.manager.hs_aux.1;
+        let prefs = &mut self.network.manager.hs_aux.utp_prefs;
         match tr {
             TransportKind::Utp => {
                 prefs.remove(&addr);
             }
             TransportKind::Tcp => {
                 if let Some(e) = prefs.get_mut(&addr) {
-                    if now.saturating_sub(e.2) > TCP_PREF_TTL_SEC {
+                    if now.saturating_sub(e.last_failure) > TCP_PREF_TTL_SEC {
                         prefs.remove(&addr);
                     } else {
-                        e.1 = true;
-                        if e.0 >= UTP_FAIL_THRESHOLD {
-                            e.3 = now.saturating_add(TCP_PREF_TTL_SEC);
+                        e.tcp_succeeded = true;
+                        if e.failures >= UTP_FAIL_THRESHOLD {
+                            e.prefer_tcp_until = now.saturating_add(TCP_PREF_TTL_SEC);
                         }
                     }
                 }
@@ -84,9 +93,9 @@ impl SessionActor {
         self.network
             .manager
             .hs_aux
-            .1
+            .utp_prefs
             .get(&addr)
-            .is_some_and(|e| now < e.3)
+            .is_some_and(|e| now < e.prefer_tcp_until)
     }
 
     pub(in crate::session::actor) fn drop_redundant_seeds(&mut self, now_sec: i64) {

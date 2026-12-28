@@ -35,7 +35,7 @@ pub const MAX_DIALS_PER_PULSE: usize = 64;
 const INBOUND_RESERVE_PCT: usize = 95;
 
 mod types;
-pub use types::{Candidate, HandshakeAux, SwarmState};
+pub use types::{Candidate, HandshakeAux, SwarmState, UtpPreference};
 
 #[derive(Debug, Default)]
 pub struct PeerManager {

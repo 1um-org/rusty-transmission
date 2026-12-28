@@ -1,7 +1,5 @@
 //! The `peer_id` and tracker `key` that private torrents keep across restarts.
 
-use std::collections::BTreeMap;
-
 use tr_codec::crypto::sha1_digest;
 use tr_codec::{InfoHash, PeerId};
 
@@ -26,7 +24,6 @@ const SECRET_FILE: &str = "peer-identity";
 /// would link the user across addresses.
 pub(in crate::session::actor) struct PeerIdentity {
     secret: [u8; 32],
-    derived: BTreeMap<InfoHash, (PeerId, u32)>,
 }
 
 impl PeerIdentity {
@@ -45,26 +42,24 @@ impl PeerIdentity {
                 secret
             }
         };
-        Ok(Self {
-            secret,
-            derived: BTreeMap::new(),
-        })
+        Ok(Self { secret })
     }
 
-    pub(in crate::session::actor) fn of(&mut self, hash: InfoHash) -> (PeerId, u32) {
-        let secret = &self.secret;
-        *self.derived.entry(hash).or_insert_with(|| {
-            let digest = sha1_digest(&[secret.as_slice(), hash.as_bytes()].concat());
-            let (mut id, mut key) = ([0; 12], [0; 4]);
-            id.iter_mut().zip(digest).for_each(|(dst, src)| *dst = src);
-            key.iter_mut()
-                .zip(digest.into_iter().skip(12))
-                .for_each(|(dst, src)| *dst = src);
-            (
-                PeerId::from_random_bytes(PeerId::TR4140_PREFIX, id),
-                u32::from_be_bytes(key),
-            )
-        })
+    pub(in crate::session::actor) fn of(&self, hash: InfoHash) -> (PeerId, u32) {
+        let mut input = [0; 52];
+        let (secret, info_hash) = input.split_at_mut(self.secret.len());
+        secret.copy_from_slice(&self.secret);
+        info_hash.copy_from_slice(hash.as_bytes());
+        let digest = sha1_digest(&input);
+        let (mut id, mut key) = ([0; 12], [0; 4]);
+        id.iter_mut().zip(digest).for_each(|(dst, src)| *dst = src);
+        key.iter_mut()
+            .zip(digest.into_iter().skip(12))
+            .for_each(|(dst, src)| *dst = src);
+        (
+            PeerId::from_random_bytes(PeerId::TR4140_PREFIX, id),
+            u32::from_be_bytes(key),
+        )
     }
 }
 

@@ -29,22 +29,18 @@ const GLOBAL_RATE: (u64, u64) = (128, 256);
 const MAX_BUCKETS: usize = 1024;
 
 /// Token bucket in thousandths of a request.
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 struct Bucket {
     spent_milli: u64,
     at_ms: u64,
 }
 
 impl Bucket {
-    fn take(&mut self, now_ms: u64, (rate, burst): (u64, u64)) -> bool {
+    fn take(mut self, now_ms: u64, (rate, burst): (u64, u64)) -> Option<Self> {
         let refill = now_ms.saturating_sub(self.at_ms).saturating_mul(rate);
         self.at_ms = now_ms;
-        self.spent_milli = self.spent_milli.saturating_sub(refill);
-        let ok = self.spent_milli + 1000 <= burst * 1000;
-        if ok {
-            self.spent_milli += 1000;
-        }
-        ok
+        self.spent_milli = self.spent_milli.saturating_sub(refill) + 1000;
+        (self.spent_milli <= burst * 1000).then_some(self)
     }
 }
 
@@ -74,11 +70,23 @@ pub(in crate::session::actor) struct MetadataServe {
 
 impl MetadataServe {
     fn admit(&mut self, peer: PeerConnectionId, now_ms: u64) -> bool {
-        if self.peers.len() >= MAX_BUCKETS && !self.peers.contains_key(&peer) {
-            self.peers.pop_first();
+        let own = self.peers.get(&peer).copied();
+        if own.is_none() && self.peers.len() >= MAX_BUCKETS {
+            return false;
         }
-        let own = self.peers.entry(peer).or_default();
-        own.take(now_ms, PEER_RATE) && self.global.take(now_ms, GLOBAL_RATE)
+        let Some(own) = own.unwrap_or_default().take(now_ms, PEER_RATE) else {
+            return false;
+        };
+        let Some(global) = self.global.take(now_ms, GLOBAL_RATE) else {
+            return false;
+        };
+        self.peers.insert(peer, own);
+        self.global = global;
+        true
+    }
+
+    pub(in crate::session::actor) fn forget_peer(&mut self, peer: PeerConnectionId) {
+        self.peers.remove(&peer);
     }
 
     fn get(&mut self, hash: InfoHash) -> Option<Bytes> {
@@ -190,7 +198,11 @@ impl SessionActor {
     }
 
     pub(in crate::session::actor) fn finish_serve_metadata(&mut self, done: MetadataServeDone) {
-        let info = done.bytes.ok().flatten();
+        let info = done
+            .bytes
+            .inspect_err(|error| log::debug!("Metadata serve read failed: {error}"))
+            .ok()
+            .flatten();
         if let Some(info) = &info {
             self.peer_work.serve.insert(done.hash, info.clone());
         }

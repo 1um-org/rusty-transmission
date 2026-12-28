@@ -63,7 +63,7 @@ impl SessionActor {
         first: PeerIoEvent,
     ) -> Result<(), EngineError> {
         let options = self.wire_options();
-        let now = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
+        let now = self.now_utp();
         let now_unix = self.inbox.seams.clock.now_unix();
         let started = Instant::now();
         let mut next = Some(first);
@@ -86,7 +86,7 @@ impl SessionActor {
         self.peer_work.followups = after;
         let wire = micros(started);
         let refill_started = Instant::now();
-        self.run_followups(options, now.max(0) as u64);
+        self.run_followups(options, now);
         let refill = micros(refill_started);
         let flush_started = Instant::now();
         self.flush_wire_disk_if_needed(false);

@@ -162,6 +162,12 @@ pub(in crate::session) fn block_hashes(
     scratch: &mut Vec<u8>,
     store: &mut dyn BlockStorage,
 ) -> Result<Vec<[u8; 20]>, EngineError> {
+    debug_assert!(
+        writes
+            .iter()
+            .zip(writes.iter().skip(1))
+            .all(|(a, b)| a.0 < b.0)
+    );
     (span.begin..span.end)
         .map(|b| {
             let start = blocks.block_loc(b).byte;

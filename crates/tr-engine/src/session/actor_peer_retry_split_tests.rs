@@ -33,7 +33,7 @@ async fn utp_failed_dh_pool_recycle_outbound_index_skip_and_ban_redaction() -> R
         let _ = actor.network.handshakes.take_retries();
         let _ = actor.on_handshake(res);
     }
-    assert_eq!(actor.network.manager.hs_aux.0.len(), 1);
+    assert_eq!(actor.network.manager.hs_aux.dh_pool.len(), 1);
     let now = 1_000; // `ManualClock` takes milliseconds.
     assert!(actor.prefers_tcp(remote, now));
     let srv_p = PeerAddr::new(srv_ok.peer_addr()?)?;
@@ -51,7 +51,7 @@ async fn utp_failed_dh_pool_recycle_outbound_index_skip_and_ban_redaction() -> R
     let (r_out, r_in) = tokio::join!(f_out, f_in);
     let _ = (r_out.map_err(|(e, _)| e)?, r_in.map_err(|(e, _)| e)?);
     actor.drain_handshake_feedback();
-    assert_eq!(actor.network.manager.hs_aux.0.len(), 0);
+    assert_eq!(actor.network.manager.hs_aux.dh_pool.len(), 0);
     assert!(actor.prefers_tcp(remote, now));
     assert!(!actor.prefers_tcp(remote, now + TCP_PREF_TTL_SEC));
 

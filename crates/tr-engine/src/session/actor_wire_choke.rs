@@ -164,6 +164,7 @@ impl SessionActor {
         let now = self.now_utp();
         for peer in gone {
             self.work.clear_peer_uploads(peer);
+            self.peer_work.serve.forget_peer(peer);
             self.network.peers_by_id.remove(&peer);
             self.network.dial.cursor.remove(&peer);
             if let Some(id) = self.network.utp_ids.remove(&peer) {
