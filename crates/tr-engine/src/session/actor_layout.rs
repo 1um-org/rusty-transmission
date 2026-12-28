@@ -114,11 +114,12 @@ impl SessionActor {
                 let (torrents, local) = (&self.inbox.state.torrents, &mut self.network.local);
                 if let Some(e) = torrents.torrents.get(&id_t) {
                     local.remove_lpd_due(&e.torrent.info_hash);
-                    local.dht_due.remove(&e.torrent.info_hash);
+                    local.dht.due.remove(&e.torrent.info_hash);
                 }
                 local.retain_lpd_due(|h| torrents.id_by_hash(h).is_some());
                 local
-                    .dht_due
+                    .dht
+                    .due
                     .retain(|h, _| torrents.id_by_hash(h).is_some());
                 self.clear_layout_state(id_t);
                 self.network.dial.want_plans.remove(&id_t);

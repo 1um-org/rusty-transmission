@@ -87,7 +87,8 @@ async fn agy02a_and_note1_cleanup() -> TestResult {
     actor
         .network
         .local
-        .dht_due
+        .dht
+        .due
         .insert(InfoHash::from_bytes([9; 20]), 999);
     let meta = sample_meta(2, 32_768, 32_768);
     let mut torrent = crate::torrent::Torrent::from_metainfo(id, meta)?;
@@ -134,7 +135,7 @@ async fn agy02a_and_note1_cleanup() -> TestResult {
     assert_eq!(got, Some(EngineHandleError::Busy));
     actor.apply_event_effects(&EngineEvent::TorrentRemoved(2));
     assert!(matches!(actor.work.verifying, VerifySlot::Paused(p, ..) if p == id));
-    assert!(actor.network.local.dht_due.is_empty());
+    assert!(actor.network.local.dht.due.is_empty());
     actor.apply_event_effects(&EngineEvent::TorrentRemoved(1));
     assert!(actor.work.piece_blame.is_empty() && matches!(actor.work.verifying, VerifySlot::Idle));
     Ok(())

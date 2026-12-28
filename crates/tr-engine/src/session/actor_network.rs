@@ -85,8 +85,6 @@ pub(super) struct Network {
     pub(super) layout_epoch: u64,
     pub(super) strikes: crate::session::peer_strikes::PeerStrikes,
     pub(super) active_webseeds: std::collections::BTreeSet<crate::torrent::TorrentId>,
-    pub(super) dht_cursor: Option<crate::torrent::TorrentId>,
-    pub(super) dht_end: Option<crate::torrent::TorrentId>,
     pub(in crate::session) dht_runtime: DhtRuntimeState,
     pub(super) mse_index: crate::peer::handshake::mse::Req2Index,
 }
@@ -222,8 +220,6 @@ impl Network {
             layout_epoch: 0,
             strikes: Default::default(),
             active_webseeds: Default::default(),
-            dht_cursor: None,
-            dht_end: None,
             dht_runtime: DhtRuntimeState::default(),
             mse_index: Default::default(),
         })

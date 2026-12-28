@@ -195,7 +195,9 @@ impl SessionActor {
             let (h, rx) =
                 new_dht.map_or_else(|| (None, dht_event_channel().1), |(h, r)| (Some(h), r));
             let old = std::mem::replace(&mut n.discovery.dht, h);
-            (n.dht, n.dht_cursor, n.local.dht_sweeping) = (rx, None, false);
+            n.dht = rx;
+            n.local.dht = Default::default();
+            n.dht_runtime.active_torrents.clear();
             old
         } else {
             None
