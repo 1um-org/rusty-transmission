@@ -1,6 +1,7 @@
 use tr_codec::InfoHash;
 use tr_codec::metainfo::AnnounceList;
 
+use crate::discovery::TrackerErrorKind;
 use crate::discovery::announcer::{AnnounceEvent, AnnounceUpdate, Announcer, TrackerFailure};
 use crate::seams::RngMode;
 
@@ -15,7 +16,7 @@ fn finish(
     hash: InfoHash,
     tier: u32,
     now: i64,
-    res: Result<AnnounceUpdate, TrackerFailure<'_>>,
+    res: Result<AnnounceUpdate, TrackerFailure>,
     rng: &mut RngMode,
 ) -> TestResult {
     let req = ann
@@ -38,12 +39,7 @@ fn tracker_error_only_reports_when_every_tier_fails() -> TestResult {
             ..Default::default()
         })
     };
-    let fail = |message| {
-        Err(TrackerFailure {
-            message,
-            retry_after: 0,
-        })
-    };
+    let fail = |kind| Err(TrackerFailure { kind });
 
     assert_eq!(ann.tracker_error(hash(99)), None);
 
@@ -56,7 +52,7 @@ fn tracker_error_only_reports_when_every_tier_fails() -> TestResult {
         hash(1),
         0,
         100,
-        fail("tracker request timed out"),
+        fail(TrackerErrorKind::TimedOut),
         &mut rng,
     )?;
     assert_eq!(
@@ -76,7 +72,7 @@ fn tracker_error_only_reports_when_every_tier_fails() -> TestResult {
     let due = ann.tick(100).announces;
     let t0 = due.iter().find(|a| a.tier.tier == 0).ok_or("t0")?;
     let t1 = due.iter().find(|a| a.tier.tier == 1).ok_or("t1")?;
-    assert!(ann.finish_announce(t0, fail("tracker request timed out"), 105, &mut rng));
+    assert!(ann.finish_announce(t0, fail(TrackerErrorKind::TimedOut), 105, &mut rng));
     assert_eq!(ann.tracker_error(hash(2)), None); // tier 1 still pending
     assert!(ann.finish_announce(t1, ok(), 105, &mut rng));
     assert_eq!(ann.tracker_error(hash(2)), None); // tier 1 succeeded
@@ -94,7 +90,7 @@ fn tracker_error_only_reports_when_every_tier_fails() -> TestResult {
     let t1_retry = due2.iter().find(|a| a.tier.tier == 1).ok_or("t1 retry")?;
     assert!(ann.finish_announce(
         t1_retry,
-        fail("could not connect to tracker"),
+        fail(TrackerErrorKind::ConnectionFailed),
         10_005,
         &mut rng
     ));
@@ -103,7 +99,12 @@ fn tracker_error_only_reports_when_every_tier_fails() -> TestResult {
         Some("tracker request timed out")
     );
     // Unregistered on tier 0 while tier 1 recovers -> hidden globally, kept in stats.
-    assert!(ann.finish_announce(t0_retry, fail("unregistered torrent"), 10_005, &mut rng));
+    assert!(ann.finish_announce(
+        t0_retry,
+        fail(TrackerErrorKind::UnregisteredTorrent),
+        10_005,
+        &mut rng
+    ));
     finish(&mut ann, hash(2), 1, 10_030, ok(), &mut rng)?;
     assert_eq!(ann.tracker_error(hash(2)), None);
     let unreg0 = ann

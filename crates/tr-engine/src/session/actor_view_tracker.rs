@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 
 use tr_codec::CodecError;
 
+use crate::discovery::TrackerErrorKind;
 use crate::discovery::announcer::{AnnounceUpdate, ScrapeUpdate, TrackerCounts, TrackerFailure};
 use crate::discovery::telemetry::TrackerOutcomeReason;
 use crate::discovery::tracker_http::{parse_announce, parse_scrape};
@@ -16,9 +17,6 @@ use crate::session::actor::actor_discovery::TrackerJob;
 
 #[path = "actor_view_tracker_cause.rs"]
 mod actor_view_tracker_cause;
-#[path = "actor_view_tracker_kind.rs"]
-mod actor_view_tracker_kind;
-pub(in crate::session) use actor_view_tracker_kind::TrackerErrorKind;
 
 impl SessionActor {
     pub(in crate::session::actor) fn begin_udp_addresses(
@@ -191,10 +189,7 @@ impl SessionActor {
         reason: TrackerOutcomeReason,
         cause: Option<&str>,
     ) {
-        let failure = TrackerFailure {
-            message: kind.as_str(),
-            retry_after: 0,
-        };
+        let failure = TrackerFailure { kind };
         let now = self.inbox.seams.clock.now_unix();
         let rng = &mut self.inbox.seams.rng;
         let announcer = &mut self.network.discovery.announcer;

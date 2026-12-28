@@ -14,6 +14,10 @@ impl Announcer {
             return false;
         }
         tier.announcing = None;
+        if std::mem::take(&mut tier.stale_announce) {
+            self.reindex(request.tier);
+            return false;
+        }
         if tier.running
             || matches!(
                 request.event,

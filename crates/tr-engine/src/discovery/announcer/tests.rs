@@ -132,8 +132,7 @@ fn stop_clears_only_acknowledged_bytes_for_its_tier() -> Result<(), &'static str
             ok()
         } else {
             Err(TrackerFailure {
-                message: "timeout",
-                retry_after: 1,
+                kind: TrackerErrorKind::TimedOut,
             })
         };
         assert!(a.finish_announce(stop, result, 2, &mut rng));
@@ -199,10 +198,7 @@ fn multi_tier_failover_multiscrape_and_zero_urls_exported() -> Result<(), &'stat
         a.register(h, &list, 100);
         a.queue_event(h, AnnounceEvent::Started, 100);
     }
-    let fail = |message| TrackerFailure {
-        message,
-        retry_after: 0,
-    };
+    let fail = |kind| TrackerFailure { kind };
     // Tick 1 dispatches multiscrape batches (3 hashes each); each batch is counted once.
     let scrapes = a.tick(100);
     let http_scrape = scrapes
@@ -217,7 +213,12 @@ fn multi_tier_failover_multiscrape_and_zero_urls_exported() -> Result<(), &'stat
         .ok_or("udp scrape")?;
     assert_eq!((http_scrape.hashes.len(), udp_scrape.hashes.len()), (3, 3));
     a.note_scrape_outcome(http_scrape, R::Http5xx, Some(4_500));
-    a.finish_scrape(http_scrape, Err(fail("HTTP 5xx")), 100, &mut rng);
+    a.finish_scrape(
+        http_scrape,
+        Err(fail(TrackerErrorKind::Http5xx)),
+        100,
+        &mut rng,
+    );
     a.note_scrape_outcome(udp_scrape, R::Ok, Some(10));
     a.finish_scrape(udp_scrape, Ok(ScrapeUpdate::default()), 100, &mut rng);
 
@@ -230,7 +231,12 @@ fn multi_tier_failover_multiscrape_and_zero_urls_exported() -> Result<(), &'stat
         .ok_or("t0 primary")?;
     assert_eq!(t0_first.url, primary);
     a.note_announce_outcome(t0_first, R::Timeout, Some(1_500));
-    assert!(a.finish_announce(t0_first, Err(fail("timed out")), 100, &mut rng));
+    assert!(a.finish_announce(
+        t0_first,
+        Err(fail(TrackerErrorKind::TimedOut)),
+        100,
+        &mut rng
+    ));
     let t1_req = batch
         .announces
         .iter()
@@ -238,14 +244,24 @@ fn multi_tier_failover_multiscrape_and_zero_urls_exported() -> Result<(), &'stat
         .ok_or("t1 udp")?;
     assert_eq!(t1_req.url, tier1);
     a.note_announce_outcome(t1_req, R::Privacy, None);
-    assert!(a.finish_announce(t1_req, Err(fail("privacy")), 100, &mut rng));
+    assert!(a.finish_announce(
+        t1_req,
+        Err(fail(TrackerErrorKind::PrivacyBlocked)),
+        100,
+        &mut rng
+    ));
     // Shutdown abort: releases tier state without calling note_announce_outcome.
     let aborted = batch
         .announces
         .iter()
         .find(|r| r.tier.info_hash == hash(11) && r.tier.tier == 0)
         .ok_or("aborted")?;
-    assert!(a.finish_announce(aborted, Err(fail("abort")), 100, &mut rng));
+    assert!(a.finish_announce(
+        aborted,
+        Err(fail(TrackerErrorKind::RequestFailed)),
+        100,
+        &mut rng
+    ));
 
     // Tick 3 immediately retries rotated backup (failures == 0) and succeeds.
     let retry = a.tick(100);
@@ -292,6 +308,151 @@ fn multi_tier_failover_multiscrape_and_zero_urls_exported() -> Result<(), &'stat
         "udp://",
     ] {
         assert!(!json.contains(secret), "leaked {secret}");
+    }
+    Ok(())
+}
+
+const PRIMARY: &str = "http://primary.example/tracker";
+const BACKUP: &str = "http://backup.example/tracker";
+const RETIRED: ([u8; 20], u32) = ([5; 20], 42);
+
+fn rotated_for_retirement() -> Result<(Announcer, AnnounceList, RngMode), &'static str> {
+    let list = AnnounceList::from_tiers(&[vec![PRIMARY.into(), BACKUP.into()]]);
+    let (mut a, mut rng) = (Announcer::new(false), RngMode::Seeded(9));
+    a.register(hash(1), &list, 100);
+    a.queue_event(hash(1), AnnounceEvent::Started, 100);
+    let started = a.tick(100).announces.pop().ok_or("primary started")?;
+    assert_eq!(started.url, PRIMARY);
+    let accepted = AnnounceUpdate {
+        interval: 10,
+        tracker_id: Some("primary-token".into()),
+        ..Default::default()
+    };
+    assert!(a.finish_announce(&started, Ok(accepted), 100, &mut rng));
+    let next = a.tick(110).announces.pop().ok_or("primary periodic")?;
+    assert!(a.finish_announce(&next, Ok(AnnounceUpdate::default()), 110, &mut rng));
+    let failed = a.tick(120).announces.pop().ok_or("primary periodic")?;
+    assert_eq!(failed.url, PRIMARY);
+    let failure = TrackerFailure {
+        kind: TrackerErrorKind::TimedOut,
+    };
+    assert!(a.finish_announce(&failed, Err(failure), 120, &mut rng));
+    Ok((a, list, rng))
+}
+
+#[test]
+fn retirement_targets_accepted_tracker_with_its_token_after_rotation() -> Result<(), &'static str> {
+    let (mut a, list, mut rng) = rotated_for_retirement()?;
+    a.register_retiring(hash(1), &list, RETIRED, 120);
+    let stopped = a.tick(120).announces.pop().ok_or("retiring stop")?;
+    assert_eq!(stopped.event, AnnounceEvent::Stopped);
+    assert_eq!(stopped.url, PRIMARY);
+    assert_eq!(stopped.tracker_token.as_deref(), Some("primary-token"));
+    assert_eq!(stopped.retired, Some(RETIRED));
+    assert!(a.finish_announce(&stopped, Ok(AnnounceUpdate::default()), 120, &mut rng));
+    assert!(a.tick(120).announces.is_empty());
+    Ok(())
+}
+
+#[test]
+fn retirement_targets_each_accepted_tracker_once() -> Result<(), &'static str> {
+    let (mut a, list, mut rng) = rotated_for_retirement()?;
+    let retry = a.tick(120).announces.pop().ok_or("backup retry")?;
+    assert_eq!(retry.url, BACKUP);
+    assert!(a.finish_announce(&retry, Ok(AnnounceUpdate::default()), 120, &mut rng));
+    a.register_retiring(hash(1), &list, RETIRED, 120);
+    a.queue_event(hash(1), AnnounceEvent::Started, 120);
+    let mut urls = Vec::new();
+    for _ in 0..2 {
+        let stopped = a.tick(120).announces.pop().ok_or("retiring stop")?;
+        assert_eq!(stopped.event, AnnounceEvent::Stopped);
+        assert_eq!(stopped.retired, Some(RETIRED));
+        urls.push(stopped.url.clone());
+        let failure = TrackerFailure {
+            kind: TrackerErrorKind::TimedOut,
+        };
+        assert!(a.finish_announce(&stopped, Err(failure), 120, &mut rng));
+    }
+    urls.sort_unstable();
+    assert_eq!(urls, [BACKUP, PRIMARY]);
+    let started = a.tick(120).announces.pop().ok_or("replacement started")?;
+    assert_eq!(started.event, AnnounceEvent::Started);
+    assert_eq!(started.url, PRIMARY);
+    assert_eq!(started.retired, None);
+    Ok(())
+}
+
+#[test]
+fn retirement_waits_for_in_flight_success_then_stops_both_trackers() -> Result<(), &'static str> {
+    let (mut a, list, mut rng) = rotated_for_retirement()?;
+    let retry = a.tick(120).announces.pop().ok_or("backup retry")?;
+    assert_eq!(retry.url, BACKUP);
+    a.register_retiring(hash(1), &list, RETIRED, 120);
+    a.queue_event(hash(1), AnnounceEvent::Started, 120);
+    assert!(
+        a.tick(120).announces.is_empty(),
+        "backup is still in flight"
+    );
+    assert!(!a.finish_announce(
+        &retry,
+        Ok(AnnounceUpdate {
+            interval: 9_000,
+            tracker_id: Some("late-token".into()),
+            ..Default::default()
+        }),
+        121,
+        &mut rng
+    ));
+
+    let mut urls = Vec::new();
+    for _ in 0..2 {
+        let stop = a.tick(121).announces.pop().ok_or("retiring stop")?;
+        assert_eq!(stop.event, AnnounceEvent::Stopped);
+        assert_eq!(stop.retired, Some(RETIRED));
+        if stop.url == BACKUP {
+            assert_eq!(stop.tracker_token.as_deref(), Some("late-token"));
+        }
+        urls.push(stop.url.clone());
+        assert!(a.finish_announce(&stop, Ok(AnnounceUpdate::default()), 121, &mut rng));
+    }
+    urls.sort_unstable();
+    assert_eq!(urls, [BACKUP, PRIMARY]);
+    let started = a.tick(121).announces.pop().ok_or("replacement started")?;
+    assert_eq!(started.event, AnnounceEvent::Started);
+    assert_eq!(started.url, PRIMARY);
+    Ok(())
+}
+
+#[test]
+fn retirement_releases_stale_announce_on_defer_or_abort() -> Result<(), &'static str> {
+    for abort in [false, true] {
+        let (mut a, list, mut rng) = rotated_for_retirement()?;
+        let retry = a.tick(120).announces.pop().ok_or("backup retry")?;
+        a.register_retiring(hash(1), &list, RETIRED, 120);
+        if abort {
+            a.abort_in_flight(false);
+        }
+        assert!(
+            a.tick(120).announces.is_empty(),
+            "backup is still in flight"
+        );
+        assert!(
+            !a.is_announcing(&retry),
+            "don't send an unresolved stale job"
+        );
+        if abort {
+            a.abort_in_flight(true);
+        } else {
+            assert!(!a.defer_announce(&retry, 120));
+        }
+        assert!(!a.finish_announce(&retry, Ok(AnnounceUpdate::default()), 120, &mut rng));
+        let stop = a.tick(120).announces.pop().ok_or("retiring stop")?;
+        assert_eq!(
+            (stop.event, stop.url.as_str()),
+            (AnnounceEvent::Stopped, PRIMARY)
+        );
+        assert!(a.finish_announce(&stop, Ok(AnnounceUpdate::default()), 120, &mut rng));
+        assert!(a.tick(120).announces.is_empty());
     }
     Ok(())
 }

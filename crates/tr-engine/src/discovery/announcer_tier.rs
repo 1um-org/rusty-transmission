@@ -21,7 +21,7 @@ impl Announcer {
     pub fn finish_scrape(
         &mut self,
         request: &DueScrape,
-        result: Result<ScrapeUpdate, TrackerFailure<'_>>,
+        result: Result<ScrapeUpdate, TrackerFailure>,
         now: i64,
         rng: &mut RngMode,
     ) -> usize {
@@ -31,7 +31,7 @@ impl Announcer {
     pub fn finish_scrape_with_cause(
         &mut self,
         request: &DueScrape,
-        result: Result<ScrapeUpdate, TrackerFailure<'_>>,
+        result: Result<ScrapeUpdate, TrackerFailure>,
         now: i64,
         rng: &mut RngMode,
         cause: Option<&str>,
@@ -57,7 +57,7 @@ impl Announcer {
                     }
                     SCRAPE_INTERVAL.max(update.min_interval)
                 }
-                Err(failure) => tier.scrape_fail(rng).max(failure.retry_after),
+                Err(_) => tier.scrape_fail(rng),
             };
             tier.scrape_at =
                 (tier.running || self.scrape_paused).then(|| round_scrape(at(now, interval)));
@@ -68,7 +68,7 @@ impl Announcer {
         if matched != 0
             && let Err(failure) = result
         {
-            let reason = cause.unwrap_or(failure.message);
+            let reason = cause.unwrap_or(failure.kind.as_str());
             if let Some(msg) = self.record_tracker_warn(&request.url, "scrape", reason, now) {
                 log::warn!("{msg}");
             }
@@ -102,6 +102,7 @@ pub(super) struct Tier {
     pub(super) announce_at: i64,
     pub(super) scrape_at: Option<i64>,
     pub(super) announcing: Option<(u64, AnnounceEvent)>,
+    pub(super) stale_announce: bool,
     pub(super) retiring: Option<super::sched::Retiring>,
     pub(super) scraping: Option<u64>,
     announce_interval: Option<u64>,
@@ -182,8 +183,9 @@ impl Tier {
     pub(super) fn abort_in_flight(&mut self, closing: bool) {
         // Rebind queues a fresh Started for running torrents.
         if self.in_flight_url().is_some_and(|u| closing || is_udp(u))
-            && let Some((_, event @ (AnnounceEvent::Completed | AnnounceEvent::Stopped))) =
-                self.announcing.take()
+            && let Some((_, event)) = self.announcing.take()
+            && !std::mem::take(&mut self.stale_announce)
+            && matches!(event, AnnounceEvent::Completed | AnnounceEvent::Stopped)
         {
             self.events.push_front(event);
         }
@@ -228,9 +230,7 @@ impl Tier {
         if let Some(tracker) = self.trackers.front_mut() {
             tracker.failures = 0;
             tracker.update_counts(update.counts);
-            if let Some(token) = update.tracker_id.filter(|token| !token.is_empty()) {
-                tracker.token = Some(token);
-            }
+            tracker.accept_announce(event, update.tracker_id);
         }
         if self.running && event != AnnounceEvent::Stopped && self.events.is_empty() {
             self.enqueue(
@@ -257,6 +257,7 @@ pub(super) struct Tracker {
     scrape_failures: u32,
     counts: TrackerCounts,
     pub(super) token: Option<String>,
+    pub(super) accepted: bool,
 }
 
 impl Tracker {
@@ -272,6 +273,14 @@ impl Tracker {
             scrape_failures: 0,
             counts: TrackerCounts::default(),
             token: None,
+            accepted: false,
+        }
+    }
+
+    pub(super) fn accept_announce(&mut self, event: AnnounceEvent, token: Option<String>) {
+        self.accepted = event != AnnounceEvent::Stopped;
+        if let Some(token) = token.filter(|token| !token.is_empty()) {
+            self.token = Some(token);
         }
     }
 

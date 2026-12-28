@@ -5,10 +5,10 @@ use tr_codec::metainfo::AnnounceList;
 
 use super::announcer::{
     AnnounceEvent, AnnounceUpdate, Announcer, ScrapeUpdate, TierKey, TrackerFailure,
-    filter_tracker_peers, retry_delay,
+    filter_tracker_peers,
 };
 use super::blocklist::Blocklist;
-use super::{DiscoveryPolicy, DiscoveryToggles};
+use super::{DiscoveryPolicy, DiscoveryToggles, TrackerErrorKind};
 use crate::net::bind::BindAddresses;
 use crate::seams::{PrivacyProfile, RngMode};
 
@@ -66,8 +66,7 @@ fn scheduler_rotates_then_reuses_successful_tracker_with_token_and_manual_interv
     assert_eq!(first.url, failed);
     assert_eq!(first.log_name(), "https://first.test:443");
     let error = TrackerFailure {
-        message: "connect timed out",
-        retry_after: 0,
+        kind: TrackerErrorKind::TimedOut,
     };
     assert!(announcer.finish_announce(&first, Err(error), 100, &mut rng));
     let second = announcer
@@ -104,36 +103,6 @@ fn scheduler_rotates_then_reuses_successful_tracker_with_token_and_manual_interv
 }
 
 #[test]
-fn retry_steps_and_tracker_requested_retry_are_applied() -> TestResult {
-    let delays: Vec<_> = (0..=7).map(|failures| retry_delay(failures, 17)).collect();
-    assert_eq!(delays, [0, 20, 317, 917, 1817, 3617, 7217, 7217]);
-    let mut announcer = Announcer::new(false);
-    let hash = hash(8);
-    let mut rng = RngMode::Seeded(3);
-    announcer.register(hash, &trackers(&["http://tracker.test/message"]), 100);
-    announcer.queue_event(hash, AnnounceEvent::Started, 100);
-    let first = announcer
-        .tick(100)
-        .announces
-        .pop()
-        .ok_or("initial request")?;
-    let failure = TrackerFailure {
-        message: "Retry Later",
-        retry_after: 40,
-    };
-    assert!(announcer.finish_announce(&first, Err(failure), 100, &mut rng));
-    assert!(announcer.tick(139).announces.is_empty());
-    let second = announcer.tick(140).announces.pop().ok_or("retry")?;
-    let failure = TrackerFailure {
-        message: "TORRENT NOT REGISTERED",
-        retry_after: 0,
-    };
-    assert!(announcer.finish_announce(&second, Err(failure), 140, &mut rng));
-    assert!(announcer.tick(i64::MAX).announces.is_empty());
-    Ok(())
-}
-
-#[test]
 fn multiscrape_groups_urls_and_steps_down_once_for_the_failing_batch() -> TestResult {
     let mut announcer = Announcer::new(true);
     let list = trackers(&["https://tracker.test/private/announce?passkey=secret"]);
@@ -152,8 +121,7 @@ fn multiscrape_groups_urls_and_steps_down_once_for_the_failing_batch() -> TestRe
     assert_eq!(big.log_name(), "https://tracker.test:443");
     let mut rng = RngMode::Seeded(1);
     let failure = || TrackerFailure {
-        message: "Request-URI Too Long",
-        retry_after: 0,
+        kind: TrackerErrorKind::ScrapeTooLong,
     };
     assert_eq!(
         announcer.finish_scrape(big, Err(failure()), 100, &mut rng),

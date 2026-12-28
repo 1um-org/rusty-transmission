@@ -3,7 +3,7 @@
 use tr_codec::InfoHash;
 use tr_codec::url::Url;
 
-use super::{Announcer, Tier, TierKey};
+use super::{Announcer, Tier, TierKey, TrackerErrorKind, TrackerFailure};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum TrackerRunState {
@@ -161,15 +161,14 @@ pub(super) fn round_scrape(when: i64) -> i64 {
 }
 
 impl Tier {
-    pub(super) fn record_announce(&mut self, finished_at: i64, result: &str, succeeded: bool) {
+    pub(super) fn record_announce(&mut self, finished_at: i64, failure: Option<TrackerFailure>) {
         let started_at = self.announce_started_at.take().unwrap_or(finished_at);
-        let timed_out = !succeeded && result.to_ascii_lowercase().contains("timed out");
         self.last_announce = Some(AnnounceAttemptInfo {
             started_at,
             finished_at,
-            result: result.to_owned(),
-            succeeded,
-            timed_out,
+            result: failure.map_or("Success", |f| f.kind.as_str()).to_owned(),
+            succeeded: failure.is_none(),
+            timed_out: failure.is_some_and(|f| f.kind == TrackerErrorKind::TimedOut),
             peers: None,
         });
     }

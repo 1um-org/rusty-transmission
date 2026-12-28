@@ -7,7 +7,7 @@ use std::io::ErrorKind;
 use http::StatusCode;
 use tr_codec::CodecError;
 
-use super::TrackerErrorKind;
+use crate::discovery::TrackerErrorKind;
 use crate::error::EngineError;
 use crate::net::http_fetch::UNSUPPORTED_CODING;
 

@@ -250,6 +250,7 @@ mod tests {
     use tr_codec::InfoHash;
     use tr_codec::metainfo::AnnounceList;
 
+    use crate::discovery::TrackerErrorKind;
     use crate::discovery::announcer::{AnnounceEvent, AnnounceUpdate, TrackerFailure};
     use crate::seams::{ManualClock, RngMode};
     use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
@@ -279,8 +280,7 @@ mod tests {
             for due in ann.tick(now).announces {
                 let result = if due.tier.tier < failing {
                     Err(TrackerFailure {
-                        message: "invalid tracker response",
-                        retry_after: 0,
+                        kind: TrackerErrorKind::InvalidResponse,
                     })
                 } else {
                     Ok(AnnounceUpdate {

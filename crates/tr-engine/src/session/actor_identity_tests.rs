@@ -5,6 +5,7 @@ use tr_codec::{InfoHash, PeerId, Port};
 
 use super::PeerIdentity;
 use super::test_boot::boot_at;
+use crate::discovery::TrackerErrorKind;
 use crate::discovery::announcer::{
     AnnounceEvent, AnnounceUpdate, DueAnnounce, TrackerCounts, TrackerFailure,
 };
@@ -92,13 +93,10 @@ fn due(a: &mut SessionActor) -> Vec<DueAnnounce> {
     a.network.discovery.announcer.tick(now).announces
 }
 
-fn finish(a: &mut SessionActor, due: &DueAnnounce, failure: Option<&str>) -> bool {
+fn finish(a: &mut SessionActor, due: &DueAnnounce, failure: Option<TrackerErrorKind>) -> bool {
     let now = a.inbox.seams.clock.now_unix();
     let result = match failure {
-        Some(message) => Err(TrackerFailure {
-            message,
-            retry_after: 0,
-        }),
+        Some(kind) => Err(TrackerFailure { kind }),
         // Full counts, so no scrape falls due ahead of the next announce.
         None => Ok(AnnounceUpdate {
             counts: TrackerCounts {
@@ -256,7 +254,11 @@ async fn rejected_started_is_retried_unchanged() -> TestResult {
     let identity = sent(&mut a, &announce)?;
     // Each step is longer than a tracker's refusal window for a repeated `started`.
     for _ in 0..4 {
-        assert!(finish(&mut a, &announce, Some("Rate limit exceeded")));
+        assert!(finish(
+            &mut a,
+            &announce,
+            Some(TrackerErrorKind::TrackerRejected)
+        ));
         assert!(due(&mut a).is_empty(), "no immediate retry");
         clock.advance(std::time::Duration::from_secs(3_700));
         announce = due(&mut a).pop().ok_or("retry")?;

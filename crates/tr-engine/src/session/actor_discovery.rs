@@ -143,6 +143,7 @@ impl SessionActor {
         if let TrackerJob::Announce(due, _) = &job
             && !ann.is_announcing(due)
         {
+            ann.defer_announce(due, self.inbox.seams.clock.now_unix());
             return;
         }
         match resolved.endpoints {

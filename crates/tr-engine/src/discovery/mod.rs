@@ -15,6 +15,9 @@ pub mod lpd;
 pub mod natpmp;
 pub mod portmap;
 pub mod telemetry;
+#[path = "announcer/tracker_error.rs"]
+mod tracker_error;
+pub use tracker_error::TrackerErrorKind;
 pub mod tracker_http;
 pub mod tracker_udp;
 pub mod upnp;

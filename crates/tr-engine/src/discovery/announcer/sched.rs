@@ -1,62 +1,59 @@
 //! Due-set scheduling: ordered `(deadline, tier)` index, monotonic clock, active-scaled budget.
 
+use std::collections::VecDeque;
+
 use tr_codec::InfoHash;
 use tr_codec::metainfo::AnnounceList;
 
 use super::{
     AnnounceEvent, Announcer, DueAnnounce, DueScrape, MAX_ANNOUNCES_PER_TICK, MAX_MULTISCRAPE,
-    MAX_SCRAPES_PER_TICK, Tier, TierKey, Upkeep,
+    MAX_SCRAPES_PER_TICK, Tier, TierKey, Tracker, Upkeep,
 };
 
 const MAX_BUDGET: usize = 500;
 
-/// The identity being given up, and the tracker that knows it.
+/// The identity being given up, and the trackers that know it.
 pub(super) struct Retiring {
     identity: ([u8; 20], u32),
-    url: String,
-    token: Option<String>,
-    tracker_id: u32,
+    pub(super) trackers: VecDeque<Tracker>,
 }
 
 impl Tier {
-    fn retiring_for(&self, event: AnnounceEvent) -> Option<&Retiring> {
-        self.retiring
-            .as_ref()
-            .filter(|_| event == AnnounceEvent::Stopped)
-    }
-
     /// Where the announce in flight was sent.
     pub(super) fn in_flight_url(&self) -> Option<&str> {
-        let retiring = self.announcing.and_then(|(_, e)| self.retiring_for(e));
-        retiring
-            .map(|r| r.url.as_str())
-            .or_else(|| self.trackers.front().map(|t| t.announce.as_str()))
+        let (_, event) = self.announcing?;
+        self.retiring
+            .as_ref()
+            .filter(|_| self.stale_announce || event == AnnounceEvent::Stopped)
+            .and_then(|r| r.trackers.front())
+            .or_else(|| self.trackers.front())
+            .map(|tracker| tracker.announce.as_str())
     }
 
     /// Takes the next event and addresses it.
     fn dispatch(&mut self, at: TierKey, sequence: u64) -> Option<DueAnnounce> {
         let event = *self.events.front()?;
-        let (url, tracker_id, tracker_token, retired) = match self.retiring_for(event) {
-            Some(r) => (
-                r.url.clone(),
-                r.tracker_id,
-                r.token.clone(),
-                Some(r.identity),
-            ),
-            None => {
-                let t = self.trackers.front()?;
-                (t.announce.clone(), t.id, t.token.clone(), None)
+        let (tracker, retired) = if let Some(r) = self.retiring.as_mut()
+            && event == AnnounceEvent::Stopped
+        {
+            if r.trackers.iter().any(|tracker| tracker.accepted) {
+                r.trackers.retain(|tracker| tracker.accepted);
+            } else {
+                r.trackers.truncate(1);
             }
+            (r.trackers.front()?, Some(r.identity))
+        } else {
+            (self.trackers.front()?, None)
         };
         self.events.pop_front();
         self.announcing = Some((sequence, event));
         Some(DueAnnounce {
             tier: at,
             bytes: self.bytes,
-            tracker_id,
+            tracker_id: tracker.id,
             event,
-            url,
-            tracker_token,
+            url: tracker.announce.clone(),
+            tracker_token: tracker.token.clone(),
             retired,
             sequence,
         })
@@ -103,8 +100,7 @@ impl Announcer {
     }
 
     /// Like [`Self::register`], and queues a best-effort `stopped` under `identity`, the one the
-    /// torrent is giving up. Each tier sends it to the tracker it was using before the
-    /// replacement. Queue the `started` for the new identity afterwards.
+    /// torrent is giving up. Each tier sends it to its accepting trackers, falling back to its front tracker. Queue the `started` for the new identity afterwards.
     pub fn register_retiring(
         &mut self,
         hash: InfoHash,
@@ -116,21 +112,24 @@ impl Announcer {
             .keys_of(hash)
             .into_iter()
             .filter_map(|tier| {
-                let tracker = self.tiers.get(&tier)?.trackers.front()?;
+                let old = self.tiers.get_mut(&tier)?;
                 let retiring = Retiring {
                     identity,
-                    url: tracker.announce.clone(),
-                    token: tracker.token.clone(),
-                    tracker_id: tracker.id,
+                    trackers: std::mem::take(&mut old.trackers),
                 };
-                Some((tier, retiring))
+                Some((tier, retiring, old.announcing))
             })
             .collect();
         self.register(hash, trackers, now);
         let now = self.mono(now);
-        for (at, retiring) in old {
+        for (at, retiring, announcing) in old {
+            if retiring.trackers.is_empty() {
+                continue;
+            }
             let tier = self.tiers.entry(at).or_default();
             tier.retiring = Some(retiring);
+            tier.announcing = announcing;
+            tier.stale_announce = announcing.is_some();
             tier.enqueue(AnnounceEvent::Stopped, now);
             self.reindex(at);
         }
@@ -164,6 +163,7 @@ impl Announcer {
     pub fn is_announcing(&self, request: &DueAnnounce) -> bool {
         self.tiers
             .get(&request.tier)
+            .filter(|tier| !tier.stale_announce)
             .and_then(|tier| tier.announcing)
             == Some((request.sequence, request.event))
     }

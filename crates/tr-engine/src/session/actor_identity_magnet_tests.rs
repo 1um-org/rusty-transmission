@@ -36,7 +36,7 @@ fn install_private(a: &mut SessionActor, id: TorrentId, list: AnnounceList) -> T
 
 #[tokio::test(flavor = "current_thread")]
 async fn magnet_turning_private_stops_the_old_identity_first() -> TestResult {
-    for stopped_failure in [None, Some("unreachable")] {
+    for stopped_failure in [None, Some(TrackerErrorKind::ConnectionFailed)] {
         let root = Root::new("magnet");
         let mut a = boot(&root.0, &ManualClock::new(1_000_000), 7)?;
         let id = add(&mut a, PRIVATE, None)?;
@@ -89,7 +89,11 @@ async fn stopped_follows_the_magnet_to_the_failover_tracker() -> TestResult {
 
         let first = due(&mut a).pop().ok_or("to A")?;
         assert_eq!(first.url, A);
-        assert!(finish(&mut a, &first, Some("unreachable")));
+        assert!(finish(
+            &mut a,
+            &first,
+            Some(TrackerErrorKind::ConnectionFailed)
+        ));
         let second = due(&mut a).pop().ok_or("to B")?;
         assert_eq!(second.url, B);
         let magnet = sent(&mut a, &second)?;

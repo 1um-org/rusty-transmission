@@ -1,7 +1,7 @@
 use tr_codec::InfoHash;
 use tr_codec::metainfo::AnnounceList;
 
-use super::TrackerErrorKind as E;
+use crate::discovery::TrackerErrorKind as E;
 use crate::discovery::announcer::{AnnounceEvent, Announcer, TrackerFailure};
 use crate::seams::RngMode;
 
@@ -16,10 +16,7 @@ fn timeout_sets_last_announce_timed_out_and_unregistered_stops_retry()
         ann.register(h, &list, 100);
         ann.queue_event(h, AnnounceEvent::Started, 100);
         let due = ann.tick(100).announces.pop().ok_or("due")?;
-        let f = TrackerFailure {
-            message: kind.as_str(),
-            retry_after: 0,
-        };
+        let f = TrackerFailure { kind };
         assert!(ann.finish_announce(&due, Err(f), 105, &mut rng));
     }
     let stats = ann.tracker_stats(h1);

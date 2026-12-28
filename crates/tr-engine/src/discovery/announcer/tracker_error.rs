@@ -4,7 +4,7 @@ use crate::discovery::telemetry::TrackerOutcomeReason;
 
 /// Structured tracker failure classification (`C11-37`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::session) enum TrackerErrorKind {
+pub enum TrackerErrorKind {
     UnregisteredTorrent,
     ScrapeTooLong,
     TimedOut,
@@ -22,7 +22,7 @@ pub(in crate::session) enum TrackerErrorKind {
 }
 
 impl TrackerErrorKind {
-    pub(super) fn http(
+    pub(crate) fn http(
         error: &crate::error::EngineError,
         status: Option<http::StatusCode>,
     ) -> Self {
@@ -58,7 +58,7 @@ impl TrackerErrorKind {
         }
     }
 
-    pub(in crate::session) fn classify(message: Option<&str>) -> Self {
+    fn classify(message: Option<&str>) -> Self {
         let Some(message) = message else {
             return Self::RequestFailed;
         };
@@ -107,7 +107,7 @@ impl TrackerErrorKind {
     }
 
     /// Classifies a protocol-level rejection returned by the tracker itself (HTTP 200 or UDP err).
-    pub(in crate::session) fn classify_tracker_failure(message: Option<&str>) -> Self {
+    pub(crate) fn classify_tracker_failure(message: Option<&str>) -> Self {
         let Some(message) = message else {
             return Self::TrackerRejected;
         };
@@ -126,7 +126,7 @@ impl TrackerErrorKind {
         }
     }
 
-    pub(in crate::session) const fn outcome_reason(self) -> TrackerOutcomeReason {
+    pub(crate) const fn outcome_reason(self) -> TrackerOutcomeReason {
         match self {
             Self::DnsFailed => TrackerOutcomeReason::Dns,
             Self::ConnectionFailed => TrackerOutcomeReason::Tcp,
@@ -142,7 +142,7 @@ impl TrackerErrorKind {
         }
     }
 
-    pub(in crate::session) const fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::UnregisteredTorrent => "unregistered torrent",
             Self::ScrapeTooLong => "scrape too long",

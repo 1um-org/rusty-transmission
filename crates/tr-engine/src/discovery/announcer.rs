@@ -6,6 +6,8 @@ use std::time::Duration;
 use tr_codec::InfoHash;
 use tr_codec::metainfo::AnnounceList;
 use tr_codec::url::{Url, tracker_log_name};
+
+use super::TrackerErrorKind;
 pub use tr_codec::wire::tracker_dht::UdpEvent as AnnounceEvent;
 
 #[cfg(test)]
@@ -65,9 +67,9 @@ pub struct ScrapeUpdate {
     pub rows: BTreeMap<InfoHash, TrackerCounts>,
 }
 
-pub struct TrackerFailure<'a> {
-    pub message: &'a str,
-    pub retry_after: u64,
+#[derive(Clone, Copy)]
+pub struct TrackerFailure {
+    pub kind: TrackerErrorKind,
 }
 
 pub struct DueAnnounce {

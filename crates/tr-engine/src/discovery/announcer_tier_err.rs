@@ -1,4 +1,4 @@
-use crate::discovery::announcer::TrackerFailure;
+use crate::discovery::{TrackerErrorKind, announcer::TrackerFailure};
 use crate::seams::RngMode;
 
 #[cfg(test)]
@@ -41,22 +41,16 @@ impl Tier {
     }
 }
 
-impl TrackerFailure<'_> {
+impl TrackerFailure {
     pub(in crate::discovery::announcer) fn unregistered(&self) -> bool {
-        let message = self.message.to_ascii_lowercase();
-        message.contains("unregistered torrent") || message.contains("torrent not registered")
+        self.kind == TrackerErrorKind::UnregisteredTorrent
     }
 
     pub(super) fn scrape_too_long(&self) -> bool {
-        let message = self.message.to_ascii_lowercase();
-        [
-            "bad request",
-            "get string too long",
-            "uri too long",
-            "scrape too long",
-        ]
-        .iter()
-        .any(|text| message.contains(text))
+        matches!(
+            self.kind,
+            TrackerErrorKind::BadRequest | TrackerErrorKind::ScrapeTooLong
+        )
     }
 }
 
@@ -178,8 +172,7 @@ mod tests {
         assert_eq!(big.url, "https://primary.test/scrape");
 
         let too_long = TrackerFailure {
-            message: "scrape too long",
-            retry_after: 0,
+            kind: TrackerErrorKind::ScrapeTooLong,
         };
         assert!(too_long.scrape_too_long());
         assert_eq!(
@@ -232,8 +225,7 @@ mod tests {
         let scrape = announcer.tick(100).scrapes.pop().ok_or("scrape")?;
         assert_eq!(scrape.url, "https://primary.test/scrape");
         let failure = TrackerFailure {
-            message: "tracker request failed",
-            retry_after: 0,
+            kind: TrackerErrorKind::RequestFailed,
         };
         assert!(!failure.scrape_too_long());
         assert_eq!(
@@ -255,8 +247,7 @@ mod tests {
         let list = trackers(&[primary, backup]);
         let mut rng = RngMode::Seeded(5);
         let fail = TrackerFailure {
-            message: "tracker request timed out",
-            retry_after: 0,
+            kind: TrackerErrorKind::TimedOut,
         };
 
         announcer.register(hash(10), &list, 100);
@@ -265,18 +256,18 @@ mod tests {
         // Primary fails (1st) -> rotates to fresh backup (failures == 0) -> immediate retry.
         let r1 = announcer.tick(100).announces.pop().ok_or("r1")?;
         assert_eq!(r1.url, primary);
-        assert!(announcer.finish_announce(&r1, Err(TrackerFailure { ..fail }), 100, &mut rng,));
+        assert!(announcer.finish_announce(&r1, Err(fail), 100, &mut rng,));
         let r2 = announcer.tick(100).announces.pop().ok_or("r2")?;
         assert_eq!(r2.url, backup);
 
         // Backup also fails (1st) -> rotates back to primary (failures == 1) -> 20s backoff.
-        assert!(announcer.finish_announce(&r2, Err(TrackerFailure { ..fail }), 100, &mut rng,));
+        assert!(announcer.finish_announce(&r2, Err(fail), 100, &mut rng,));
         assert!(announcer.tick(119).announces.is_empty());
         let r3 = announcer.tick(120).announces.pop().ok_or("r3")?;
         assert_eq!(r3.url, primary);
 
         // Primary fails (2nd) -> rotates to backup (failures == 1) -> 20s backoff.
-        assert!(announcer.finish_announce(&r3, Err(TrackerFailure { ..fail }), 120, &mut rng,));
+        assert!(announcer.finish_announce(&r3, Err(fail), 120, &mut rng,));
         assert!(announcer.tick(139).announces.is_empty());
         let r4 = announcer.tick(140).announces.pop().ok_or("r4")?;
         assert_eq!(r4.url, backup);
