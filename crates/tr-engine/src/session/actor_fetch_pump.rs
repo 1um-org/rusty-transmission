@@ -51,6 +51,11 @@ impl SessionActor {
     }
 
     pub(super) fn spawn_http(&mut self, mut operation: Operation, job: FetchJob) -> bool {
+        if let Operation::Tracker(tracker) = &operation
+            && self.drop_superseded(tracker)
+        {
+            return true;
+        }
         let tls = match self.tls_state(&job) {
             Ok(state) => state,
             Err(error) => {

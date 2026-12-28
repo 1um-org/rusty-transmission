@@ -95,28 +95,45 @@ impl SessionActor {
         let options = self.udp_options();
         let ssrf = self.ssrf_policy().ok();
         let mut jobs = BTreeMap::<_, Vec<_>>::new();
-        for due in self.network.discovery.announcer.tick(now).announces {
-            if due.event != AnnounceEvent::Stopped {
-                continue;
-            }
-            let Ok(request) = self.announce_request(&due) else {
-                continue;
-            };
-            let job = if due.url.starts_with("udp://") {
-                if options.check_privacy().is_err() || ssrf.is_none() {
+        // A tier yields one retiring tracker per tick: settle it to reach the next one.
+        let mut retiring = true;
+        while std::mem::take(&mut retiring) {
+            for due in self.network.discovery.announcer.tick(now).announces {
+                if due.event != AnnounceEvent::Stopped {
                     continue;
                 }
-                StopJob::Udp(due.url.clone(), udp_announce(&request))
-            } else {
-                let Ok(url) = announce_url(&due.url, &request, self.inbox.config.profile) else {
+                if due.retired.is_some() {
+                    retiring = true;
+                }
+                let request = self.announce_request(&due);
+                if due.retired.is_some() {
+                    self.network.discovery.announcer.finish_announce(
+                        &due,
+                        Ok(Default::default()),
+                        now,
+                        &mut self.inbox.seams.rng,
+                    );
+                }
+                let Ok(request) = request else {
                     continue;
                 };
-                let Ok(job) = self.fetch_job(url, http::HeaderMap::new(), None) else {
-                    continue;
+                let job = if due.url.starts_with("udp://") {
+                    if options.check_privacy().is_err() || ssrf.is_none() {
+                        continue;
+                    }
+                    StopJob::Udp(due.url.clone(), udp_announce(&request))
+                } else {
+                    let Ok(url) = announce_url(&due.url, &request, self.inbox.config.profile)
+                    else {
+                        continue;
+                    };
+                    let Ok(job) = self.fetch_job(url, http::HeaderMap::new(), None) else {
+                        continue;
+                    };
+                    StopJob::Http(job)
                 };
-                StopJob::Http(job)
-            };
-            jobs.entry(due.tier.info_hash).or_default().push(job);
+                jobs.entry(due.tier.info_hash).or_default().push(job);
+            }
         }
         let rng = self.inbox.seams.rng.clone();
         let tls = self.network.tls.clone();

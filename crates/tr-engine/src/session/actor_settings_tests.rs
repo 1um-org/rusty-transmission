@@ -245,3 +245,72 @@ async fn tcp_toggle_rebinds_and_order_only_change_does_not() -> R {
     }
     Ok(())
 }
+
+/// Trackers A and B both accepted the old identity, which is then given up.
+fn retire_two_trackers(actor: &mut SessionActor, hash: InfoHash) -> R {
+    let list = AnnounceList::from_tiers(&[vec![
+        "http://a.example/tr".into(),
+        "http://b.example/tr".into(),
+    ]]);
+    let ann = &mut actor.network.discovery.announcer;
+    let rng = &mut actor.inbox.seams.rng;
+    *ann = crate::discovery::announcer::Announcer::new(false);
+    ann.register(hash, &list, NOW);
+    ann.queue_event(hash, AnnounceEvent::Started, NOW);
+    for (at, ok) in [(NOW, true), (NOW + 3600, false), (NOW + 3600, true)] {
+        let due = ann.tick(at).announces.pop().ok_or("due")?;
+        let failure = crate::discovery::announcer::TrackerFailure {
+            kind: crate::discovery::TrackerErrorKind::TimedOut,
+        };
+        let result = ok.then(Default::default).ok_or(failure);
+        assert!(ann.finish_announce(&due, result, at, rng));
+    }
+    ann.register_retiring(hash, &list, ([7; 20], 7), NOW + 3600);
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn retired_tracker_peers_are_not_ingested() -> R {
+    let (mut actor, _tmp, id, hash) = seeded("retired-peers")?;
+    retire_two_trackers(&mut actor, hash)?;
+    let ann = &mut actor.network.discovery.announcer;
+    let due = ann.tick(NOW + 3600).announces.pop().ok_or("stop")?;
+    assert!(due.retired.is_some());
+    let peer: std::net::SocketAddr = "8.8.8.8:6881".parse()?;
+    actor.tracker_announced(due, Dispatched::pending(), Default::default(), [peer]);
+    let swarm = actor.network.manager.swarm(id);
+    assert!(swarm.is_none_or(|s| !s.candidates.contains_key(&peer)));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn superseded_http_announce_is_not_sent() -> R {
+    let (mut actor, _tmp, _, hash) = seeded("superseded-http")?;
+    let list = AnnounceList::from_tiers(&[vec!["http://a.example/announce".into()]]);
+    let ann = &mut actor.network.discovery.announcer;
+    *ann = crate::discovery::announcer::Announcer::new(false);
+    ann.register(hash, &list, NOW);
+    ann.queue_event(hash, AnnounceEvent::Started, NOW);
+    let old = ann.tick(NOW).announces.pop().ok_or("old")?;
+    ann.register_retiring(hash, &list, ([7; 20], 7), NOW);
+    actor.dispatch_tracker(TrackerJob::Announce(old, Dispatched::pending()));
+    assert_eq!(actor.network.http_in_flight.total, 0);
+    let due = actor.network.discovery.announcer.tick(NOW).announces;
+    assert!(due.first().is_some_and(|d| d.retired.is_some()));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn shutdown_stops_every_retiring_tracker() -> R {
+    let (mut actor, _tmp, _, hash) = seeded("retiring-close")?;
+    actor.network.port = Some(tr_codec::Port::new(51413)?);
+    retire_two_trackers(&mut actor, hash)?;
+    let stopped = actor.prepare_stopped();
+    let jobs = stopped.jobs.get(&hash).ok_or("missing Stopped")?;
+    for host in ["http://a.example/", "http://b.example/"] {
+        assert!(jobs.iter().any(|job| matches!(
+            job, StopJob::Http(job) if job.url.starts_with(host)
+        )));
+    }
+    Ok(())
+}

@@ -140,10 +140,7 @@ impl SessionActor {
         let mut job = resolved.job;
         let ann = &mut self.network.discovery.announcer;
         ann.net_counters().merge(&resolved.net);
-        if let TrackerJob::Announce(due, _) = &job
-            && !ann.is_announcing(due)
-        {
-            ann.defer_announce(due, self.inbox.seams.clock.now_unix());
+        if self.drop_superseded(&job) {
             return;
         }
         match resolved.endpoints {
@@ -156,6 +153,19 @@ impl SessionActor {
             },
             Err(error) => self.tracker_resolve_error(job, error),
         }
+    }
+
+    /// Releases a queued announce its tier no longer waits for; the caller must not send it.
+    pub(super) fn drop_superseded(&mut self, job: &TrackerJob) -> bool {
+        let ann = &mut self.network.discovery.announcer;
+        let TrackerJob::Announce(due, _) = job else {
+            return false;
+        };
+        if ann.is_announcing(due) {
+            return false;
+        }
+        ann.defer_announce(due, self.inbox.seams.clock.now_unix());
+        true
     }
 
     pub(super) fn tracker_udp_result(&mut self, outcome: UdpOutcome) {
@@ -260,7 +270,10 @@ impl SessionActor {
             discovery
                 .announcer
                 .note_announce_peers(&request.tier, peers.len());
-            if let Some(torrent) = state.torrents.id_by_hash(&request.tier.info_hash) {
+            // Peers for a retired identity (old magnet trackers) stay out of the new swarm.
+            if request.retired.is_none()
+                && let Some(torrent) = state.torrents.id_by_hash(&request.tier.info_hash)
+            {
                 for peer in discovery.tracker_peers(peers, &mut state.blocklist) {
                     if self
                         .network
