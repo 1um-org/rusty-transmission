@@ -168,6 +168,24 @@ impl SessionActor {
         true
     }
 
+    /// Cancels superseded UDP announces before a Connect reply can send their old identity.
+    pub(super) fn cancel_superseded_connects(&mut self) {
+        let ids: Vec<_> = self.network.tracker_jobs.keys().copied().collect();
+        for id in ids {
+            let Some(job) = self.network.tracker_jobs.remove(&id) else {
+                continue;
+            };
+            let ann = &self.network.discovery.announcer;
+            let superseded =
+                matches!(&job, TrackerJob::Announce(due, _) if !ann.is_announcing(due));
+            if superseded && self.network.discovery.udp_tracker.cancel_connecting(id) {
+                self.drop_superseded(&job);
+            } else {
+                self.network.tracker_jobs.insert(id, job);
+            }
+        }
+    }
+
     pub(super) fn tracker_udp_result(&mut self, outcome: UdpOutcome) {
         let crate::discovery::tracker_udp::UdpOutcome {
             transaction,
@@ -182,6 +200,9 @@ impl SessionActor {
         if result.is_err()
             && let Some((request, addresses)) = fallback
         {
+            if self.drop_superseded(&job) {
+                return;
+            }
             let options = self.udp_options();
             // Keep the last dispatched outcome if no fallback could be sent. Each
             // expired endpoint already contributed to the separate phase counters.

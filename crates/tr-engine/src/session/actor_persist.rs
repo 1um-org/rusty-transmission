@@ -181,7 +181,9 @@ impl SessionActor {
         let limits = (settle_limit(at.0), at.0);
         self.settle_jobs(limits).await;
         self.drain_deferred_mutations();
-        let stopped = self.prepare_stopped();
+        // Building stops may use a quarter of what is left; the rest is for the save.
+        let now = Instant::now();
+        let stopped = self.prepare_stopped(now + at.0.saturating_duration_since(now) / 4);
         let mut unsettled: BTreeSet<_> = self.work.ownership.jobs().copied().collect();
         if let VerifySlot::Running(id, ..) = self.work.verifying {
             unsettled.remove(&id); // A verify only reads.

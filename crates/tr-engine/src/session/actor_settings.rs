@@ -1,8 +1,9 @@
 //! Validate live configuration off the actor and commit compatible settings.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use http::HeaderMap;
+use tokio::time::Instant;
 use tr_codec::InfoHash;
 use tr_codec::json::Value;
 use tr_codec::wire::tracker_dht::UdpAnnounceReq;
@@ -10,7 +11,7 @@ use tr_codec::wire::tracker_dht::UdpAnnounceReq;
 use super::actor_commands::{object, respond, udp_announce};
 use super::actor_fetch::FetchJob;
 use super::{Completion, SessionActor};
-use crate::discovery::announcer::AnnounceEvent;
+use crate::discovery::announcer::{AnnounceEvent, DueAnnounce};
 use crate::discovery::tracker_http::announce_url;
 use crate::discovery::tracker_udp::{TrackerRequest, UdpOptions, UdpTracker};
 use crate::disk::DiskJobKind;
@@ -83,7 +84,7 @@ impl SessionActor {
         respond(done.reply, result);
     }
 
-    pub(super) fn prepare_stopped(&mut self) -> StoppedAnnouncements {
+    pub(super) fn prepare_stopped(&mut self, until: Instant) -> StoppedAnnouncements {
         self.network.tracker_jobs.clear();
         let now = self.inbox.seams.clock.now_unix();
         let announcer = &mut self.network.discovery.announcer;
@@ -95,18 +96,29 @@ impl SessionActor {
         let options = self.udp_options();
         let ssrf = self.ssrf_policy().ok();
         let mut jobs = BTreeMap::<_, Vec<_>>::new();
-        // Ticks are budgeted and a tier yields one retiring tracker at a time: drain them all.
-        loop {
-            let announces = self.network.discovery.announcer.tick(now).announces;
-            if announces.is_empty() {
+        let mut retiring = BTreeSet::new();
+        // Ticks are budgeted and a tier yields one retiring tracker at a time. Each round takes
+        // every due tier once, so all first stops are built before anyone's extra ones.
+        while Instant::now() < until {
+            let mut round = Vec::new();
+            while Instant::now() <= until {
+                let mut due = self.network.discovery.announcer.tick(now).announces;
+                if due.is_empty() {
+                    break;
+                }
+                due.retain(|due| due.event == AnnounceEvent::Stopped);
+                round.append(&mut due);
+            }
+            if round.is_empty() {
                 break;
             }
-            for due in announces {
-                if due.event != AnnounceEvent::Stopped {
-                    continue;
+            for due in first_stops_first(round) {
+                if Instant::now() >= until {
+                    break;
                 }
                 let request = self.announce_request(&due);
                 if due.retired.is_some() {
+                    retiring.insert(due.tier.info_hash);
                     self.network.discovery.announcer.finish_announce(
                         &due,
                         Ok(Default::default()),
@@ -139,6 +151,7 @@ impl SessionActor {
         let tls = self.network.tls.clone();
         StoppedAnnouncements {
             jobs,
+            retiring,
             options,
             rng,
             ssrf,
@@ -188,6 +201,17 @@ impl SessionActor {
     }
 }
 
+/// Orders a round so that every torrent's first tier comes before anyone's second.
+fn first_stops_first(mut round: Vec<DueAnnounce>) -> Vec<DueAnnounce> {
+    let mut seen = BTreeMap::<InfoHash, usize>::new();
+    round.sort_by_cached_key(|due| {
+        let rank = seen.entry(due.tier.info_hash).or_default();
+        *rank += 1;
+        *rank
+    });
+    round
+}
+
 enum StopJob {
     Http(FetchJob),
     Udp(String, UdpAnnounceReq),
@@ -195,6 +219,8 @@ enum StopJob {
 
 pub(super) struct StoppedAnnouncements {
     jobs: BTreeMap<InfoHash, Vec<StopJob>>,
+    /// Owed a retirement stop even when not active, such as while verifying.
+    retiring: BTreeSet<InfoHash>,
     options: UdpOptions,
     rng: RngMode,
     ssrf: Option<SsrfPolicy>,
@@ -212,6 +238,7 @@ impl StoppedAnnouncements {
             // Every torrent's first stop goes before anyone's extra ones.
             let mut ordered: Vec<_> = active
                 .iter()
+                .chain(&self.retiring)
                 .filter_map(|hash| self.jobs.remove(hash))
                 .flat_map(|jobs| jobs.into_iter().enumerate())
                 .collect();

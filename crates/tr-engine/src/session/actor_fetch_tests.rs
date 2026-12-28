@@ -131,7 +131,7 @@ async fn stopped_announce_prep_does_not_count_pending_jobs_as_errors() -> R {
         .network
         .tracker_jobs
         .insert(7, TrackerJob::Announce(due, Dispatched::pending()));
-    let _stopped = actor.prepare_stopped();
+    let _stopped = actor.prepare_stopped(tokio::time::Instant::now());
     assert_eq!(tracker_counts(&mut actor), (0, 0, [0; 6]));
     Ok(())
 }

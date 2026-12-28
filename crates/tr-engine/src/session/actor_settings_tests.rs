@@ -13,6 +13,10 @@ use tr_codec::metainfo::AnnounceList;
 type R<T = ()> = Result<T, Box<dyn std::error::Error>>;
 const NOW: i64 = 200_000_000;
 
+fn later() -> tokio::time::Instant {
+    tokio::time::Instant::now() + std::time::Duration::from_secs(60)
+}
+
 fn seeded(tag: &str) -> R<(SessionActor, impl Drop, crate::torrent::TorrentId, InfoHash)> {
     let (mut actor, tmp) = make_actor(&ManualClock::new(NOW), tag)?;
     let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
@@ -164,7 +168,7 @@ fn close_with(event: AnnounceEvent, state: InFlight) -> R {
             Err(EngineHandleError::Closed.into()),
         );
     }
-    let stopped = actor.prepare_stopped();
+    let stopped = actor.prepare_stopped(later());
     let jobs = stopped.jobs.get(&hash).ok_or("missing Stopped")?;
     assert!(matches!(
         jobs.as_slice(),
@@ -306,12 +310,93 @@ async fn shutdown_stops_every_retiring_tracker() -> R {
     let (mut actor, _tmp, _, hash) = seeded("retiring-close")?;
     actor.network.port = Some(tr_codec::Port::new(51413)?);
     retire_two_trackers(&mut actor, hash)?;
-    let stopped = actor.prepare_stopped();
+    let stopped = actor.prepare_stopped(later());
     let jobs = stopped.jobs.get(&hash).ok_or("missing Stopped")?;
     for host in ["http://a.example/", "http://b.example/"] {
         assert!(jobs.iter().any(|job| matches!(
             job, StopJob::Http(job) if job.url.starts_with(host)
         )));
     }
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn promotion_between_connect_and_announce_sends_no_old_identity() -> R {
+    use crate::net::udp_mux::UdpTx;
+    let (mut actor, _tmp, _, hash) = seeded("connect-promotion")?;
+    actor.network.port = Some(tr_codec::Port::new(51413)?);
+    let (tx, mut rx) = UdpTx::channel();
+    actor.network.udp.tx = tx;
+    let list = AnnounceList::from_tiers(&[vec!["udp://8.8.8.8:80/announce".into()]]);
+    let ann = &mut actor.network.discovery.announcer;
+    *ann = crate::discovery::announcer::Announcer::new(false);
+    ann.register(hash, &list, NOW);
+    ann.queue_event(hash, AnnounceEvent::Started, NOW);
+    let old = ann.tick(NOW).announces.pop().ok_or("old")?;
+    actor.dispatch_tracker(TrackerJob::Announce(old, Dispatched::pending()));
+    let connect = rx.try_recv()?.payload;
+    let ann = &mut actor.network.discovery.announcer;
+    ann.register_retiring(hash, &list, ([7; 20], 7), NOW);
+    actor.cancel_superseded_connects();
+    let mut reply = vec![0u8; 4];
+    reply.extend_from_slice(connect.get(12..16).ok_or("tid")?);
+    reply.extend_from_slice(&[1; 8]);
+    let udp = &mut actor.network.discovery.udp_tracker;
+    let now = std::time::Instant::now();
+    udp.receive(&actor.network.udp.tx, "8.8.8.8:80".parse()?, &reply, now);
+    assert!(rx.try_recv().is_err(), "the superseded Started was sent");
+    let due = actor.network.discovery.announcer.tick(NOW).announces;
+    assert!(due.first().is_some_and(|d| d.retired.is_some()));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn retirement_stop_is_sent_for_a_verifying_torrent() -> R {
+    use crate::net::udp_mux::UdpTx;
+    use crate::session::listeners::{UdpIngress, UdpIngressReceiver};
+    let (mut actor, _tmp, _, hash) = seeded("verifying-retire")?;
+    actor.network.port = Some(tr_codec::Port::new(51413)?);
+    let list = AnnounceList::from_tiers(&[vec!["udp://8.8.8.8:80/announce".into()]]);
+    let ann = &mut actor.network.discovery.announcer;
+    *ann = crate::discovery::announcer::Announcer::new(false);
+    ann.register(hash, &list, NOW);
+    ann.register_retiring(hash, &list, ([7; 20], 7), NOW);
+    let stopped = actor.prepare_stopped(later());
+    let (tx, mut sent) = UdpTx::channel();
+    let (_keep, packets) = tokio::sync::mpsc::channel::<UdpIngress>(1);
+    let mut dns = crate::spawner::DnsProcPool::new(2);
+    // A verifying torrent is not in the active list.
+    stopped
+        .run(Vec::new(), &mut dns, UdpIngressReceiver { tx, packets })
+        .await;
+    assert!(sent.try_recv().is_ok(), "no retirement stop was sent");
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn spent_close_budget_builds_no_stops() -> R {
+    let (mut actor, _tmp, _, hash) = seeded("close-budget")?;
+    actor.network.port = Some(tr_codec::Port::new(51413)?);
+    retire_two_trackers(&mut actor, hash)?;
+    let stopped = actor.prepare_stopped(tokio::time::Instant::now());
+    assert!(stopped.jobs.is_empty());
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_torrents_first_stop_is_built_before_extras() -> R {
+    let mut ann = crate::discovery::announcer::Announcer::new(false);
+    let tiers = ["a", "b"].map(|host| vec![format!("http://{host}.example/tr")]);
+    let list = AnnounceList::from_tiers(&tiers);
+    for byte in [1, 2] {
+        let hash = InfoHash::from_bytes([byte; 20]);
+        ann.register(hash, &list, NOW);
+        ann.queue_event(hash, AnnounceEvent::Stopped, NOW);
+    }
+    let order: Vec<_> = first_stops_first(ann.tick(NOW).announces)
+        .iter()
+        .map(|due| (due.tier.info_hash.as_bytes()[0], due.tier.tier))
+        .collect();
+    assert_eq!(order, [(1, 0), (2, 0), (1, 1), (2, 1)]);
     Ok(())
 }

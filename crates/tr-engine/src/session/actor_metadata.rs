@@ -210,14 +210,17 @@ impl SessionActor {
         } else {
             self.reconcile_dht();
         }
-        let ann = &mut self.network.discovery.announcer;
         if running && is_private {
             // The magnet announced under the per-run identity; drop that row where it was made.
             let magnet = (self.network.peer_id.0, self.network.tracker_key);
+            let ann = &mut self.network.discovery.announcer;
             ann.register_retiring(key.hash, &trackers, magnet, now);
+            self.cancel_superseded_connects();
         } else {
+            let ann = &mut self.network.discovery.announcer;
             ann.register(key.hash, &trackers, now);
         }
+        let ann = &mut self.network.discovery.announcer;
         if running && !ann.is_running(key.hash) {
             ann.queue_event(key.hash, AnnounceEvent::Started, now);
         }

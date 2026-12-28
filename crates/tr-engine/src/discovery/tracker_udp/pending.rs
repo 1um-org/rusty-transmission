@@ -57,6 +57,15 @@ impl super::UdpTracker {
         }
     }
 
+    /// Forgets a request still waiting for its Connect reply, so it is never sent.
+    pub(crate) fn cancel_connecting(&mut self, transaction: u32) -> bool {
+        let connecting = self
+            .pending
+            .get(&transaction)
+            .is_some_and(|p| p.connect_transaction.is_some());
+        connecting && self.pending.remove(&transaction).is_some()
+    }
+
     // Count each expired endpoint attempt, including those recovered by fallback.
     pub(super) fn note_timeout(&mut self, pending: &Pending) {
         let [connect, announce, scrape] = &mut self.timeouts;
