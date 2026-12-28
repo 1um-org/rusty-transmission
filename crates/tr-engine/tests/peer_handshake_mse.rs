@@ -126,6 +126,7 @@ fn peer_io(
         addr: outcome.peer,
         transport: outcome.transport,
         direction: outcome.direction,
+        source: tr_engine::peer::PeerSource::Incoming,
     };
     let transport = PeerTransport::tcp(socket, connection.addr, FamilyPolicy::V4Only)?;
     let (events, rx) = peer_io_event_channel();

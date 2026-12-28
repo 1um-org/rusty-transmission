@@ -7,7 +7,7 @@ use tr_codec::metainfo::{AnnounceList, MagnetMetainfo};
 use tr_codec::url::Url;
 
 use super::SessionActor;
-use crate::discovery::announcer::{AnnounceEvent, TrackerRunState};
+use crate::discovery::announcer::AnnounceEvent;
 use crate::session::cmd_torrent::cmd_torrent_storage::{
     allow_manual_ratio_restart, seed_limit_args,
 };
@@ -111,11 +111,7 @@ impl SessionActor {
                 continue;
             }
             let active_entry = entry.torrent.state == TorrentState::Running;
-            if !active_entry
-                && stats
-                    .iter()
-                    .any(|s| matches!(s.state, TrackerRunState::Active | TrackerRunState::Queued))
-            {
+            if !active_entry && ann.has_pending_announce(hash) {
                 continue;
             }
             let running = ann.is_running(hash) || active_entry;

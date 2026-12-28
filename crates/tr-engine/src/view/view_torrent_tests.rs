@@ -38,6 +38,7 @@ fn full_torrent_object_and_table_have_all_eighty_aligned_fields() -> TestResult 
             addr: PeerAddr::new("[::1]:51413".parse()?)?,
             transport: TransportKind::Utp,
             direction: PeerDirection::Inbound,
+            source: crate::peer::PeerSource::Incoming,
         },
         wire: &wire,
         peer_id: PeerId::from_bytes([1; 20]),

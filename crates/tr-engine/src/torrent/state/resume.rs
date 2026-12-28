@@ -52,7 +52,11 @@ pub(super) fn restored_stall_secs(
     let restored = entry.resume.queue_stalled == Some(true)
         && entry.flags.last_active_instant.is_none()
         && matches!(act, Activity::Download | Activity::Seed);
-    let secs = cfg.queue_stalled_minutes.saturating_mul(60);
+    // Past the limit for the strict `isStalled` comparison too.
+    let secs = cfg
+        .queue_stalled_minutes
+        .saturating_mul(60)
+        .saturating_add(1);
     restored.then(|| i64::try_from(secs).unwrap_or(i64::MAX))
 }
 

@@ -77,16 +77,6 @@ fn troll_strikes_ban_and_evict_banned_first() -> R {
 }
 
 #[test]
-fn source_counts_are_14_bytes() {
-    assert_eq!(std::mem::size_of::<PeerSourceCounts>(), 14);
-    let mut counts = PeerSourceCounts::default();
-    counts.record(PeerSource::Dht);
-    counts.record(PeerSource::Dht);
-    assert_eq!(counts.count(PeerSource::Dht), 2);
-    assert_eq!(counts.values().count(), 2);
-}
-
-#[test]
 fn next_dial_candidates_caps_per_ip_and_spreads_across_seeders() -> R {
     let (mut m, _, bl) = manager();
     m.local_v4 = Some(SocketAddr::from(([10, 203, 0, 4], 51413)));

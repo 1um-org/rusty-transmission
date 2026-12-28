@@ -6,7 +6,7 @@ use tr_codec::bitfield::Bitfield;
 use tr_codec::resume::{ResumeData, ResumeShape, decode};
 
 use crate::error::{EngineError, TorrentError};
-use crate::torrent::queue::{QueueCandidate, QueueConfig, queue_idle_secs};
+use crate::torrent::queue::{QueueCandidate, QueueConfig, is_stalled_stat, queue_idle_secs};
 use crate::torrent::{Torrent, TorrentState};
 
 mod resume;
@@ -264,6 +264,15 @@ impl TorrentEntry {
             self.flags.local_error = Some(NO_DATA_MSG.into());
         }
         gone
+    }
+
+    /// `tr_stat.isStalled`, on the same idle clock as the queue.
+    pub fn is_stalled(&self, cfg: &QueueConfig, now: i64) -> bool {
+        is_stalled_stat(
+            self.to_candidate(cfg, now).idle_secs,
+            cfg.queue_stalled_enabled,
+            cfg.queue_stalled_minutes,
+        )
     }
 
     pub fn to_candidate(&self, cfg: &QueueConfig, now: i64) -> QueueCandidate {

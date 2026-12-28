@@ -44,6 +44,7 @@ fn peer_io(
         addr,
         transport: TransportKind::Utp,
         direction,
+        source: tr_engine::peer::PeerSource::Incoming,
     };
     let outcome = HandshakeOutcome {
         torrent: HandshakeTorrent {

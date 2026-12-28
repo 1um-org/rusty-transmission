@@ -61,20 +61,29 @@ impl Announcer {
         self.tiers_of(hash).any(|(_, tier)| tier.running)
     }
 
+    /// Whether a tier of `hash` has an announce in flight or waiting to be sent, `stopped` included.
+    pub fn has_pending_announce(&self, hash: InfoHash) -> bool {
+        self.tiers_of(hash).any(|(_, tier)| {
+            !tier.trackers.is_empty() && (tier.announcing.is_some() || !tier.events.is_empty())
+        })
+    }
+
     /// Per-tracker stats for every tier of `hash`; the first tracker of a tier carries its counts.
     pub fn tracker_stats(&self, hash: InfoHash) -> Vec<TrackerRow> {
         let mut rows = Vec::new();
         let narrow = |v: Option<u64>| v.and_then(|n| u32::try_from(n).ok());
+        // The monotonic time of the last upkeep; every deadline is on the same clock.
+        let now = self.clock.map_or(0, |(_, mono)| mono);
         for (&key, tier) in self.tiers_of(hash) {
             let counts = self.counts(key);
             let state = if tier.announcing.is_some() {
                 TrackerRunState::Active
-            } else if !tier.events.is_empty() {
-                TrackerRunState::Queued
-            } else if tier.running {
-                TrackerRunState::Waiting
-            } else {
+            } else if !tier.running {
                 TrackerRunState::Inactive
+            } else if !tier.events.is_empty() && tier.announce_at <= now {
+                TrackerRunState::Queued
+            } else {
+                TrackerRunState::Waiting
             };
             let scrape_state = if tier.scraping.is_some() {
                 TrackerRunState::Active

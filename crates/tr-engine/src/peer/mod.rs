@@ -98,6 +98,8 @@ pub struct PeerConnection {
     pub addr: PeerAddr,
     pub transport: TransportKind,
     pub direction: PeerDirection,
+    /// Where the address came from when the connection was admitted.
+    pub source: PeerSource,
 }
 
 pub enum PeerIoCommand {

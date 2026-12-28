@@ -3,28 +3,14 @@
 use crate::session::actor::SessionActor;
 use crate::stats::telemetry::MetaSnapshot;
 use crate::torrent::TorrentState;
-use crate::torrent::queue::{idle_seconds_mono, is_stalled_stat};
-use crate::torrent::state::{TorrentEntry, is_done};
+use crate::torrent::state::is_done;
 
 impl SessionActor {
-    /// The `is_stalled` of `torrent_get`.
-    fn is_stalled(&self, entry: &TorrentEntry) -> bool {
-        let queue = &self.inbox.state.torrents.queue_cfg;
-        let idle = idle_seconds_mono(
-            entry.activity(queue),
-            entry.flags.last_active_mono_ms,
-            self.now_utp(),
-        );
-        is_stalled_stat(
-            idle,
-            queue.queue_stalled_enabled,
-            queue.queue_stalled_minutes,
-        )
-    }
-
     #[inline(never)]
     pub(in crate::session::actor) fn torrent_counts(&self) -> MetaSnapshot {
         let mut m = MetaSnapshot::default();
+        let queue = &self.inbox.state.torrents.queue_cfg;
+        let now = self.inbox.seams.clock.now_unix();
         for e in self.inbox.state.torrents.torrents.values() {
             m.torrents_total += 1;
             m.torrents_errored += u64::from(self.reports_error(e));
@@ -36,7 +22,7 @@ impl SessionActor {
                         m.torrents_seeding += 1;
                     } else {
                         m.torrents_downloading += 1;
-                        m.torrents_stalled += u64::from(self.is_stalled(e));
+                        m.torrents_stalled += u64::from(e.is_stalled(queue, now));
                     }
                 }
                 TorrentState::Queued => m.torrents_queued += 1,

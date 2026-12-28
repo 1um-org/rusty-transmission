@@ -48,6 +48,7 @@ fn add_peer(
                 addr,
                 transport: TransportKind::Tcp,
                 direction: PeerDirection::Outbound,
+                source: crate::peer::PeerSource::Incoming,
             },
             peer_id: PeerId([pid as u8; 20]),
             encrypted: false,
@@ -297,5 +298,34 @@ fn completed_block_piece_clears_pending_request() -> Result<(), Box<dyn std::err
     };
     let _ = book.apply_wire(&mut ctrl, pid, ev, input, WireOptions::default(), 20)?;
     assert_eq!(book.get(pid).map(|p| p.pieces.pending()), Some(0));
+    Ok(())
+}
+
+#[test]
+fn peers_from_counts_only_connected_peers() -> Result<(), Box<dyn std::error::Error>> {
+    let (tid, bl) = (
+        TorrentId(1),
+        crate::discovery::blocklist::Blocklist::default(),
+    );
+    let mut mgr = PeerManager::new(10, FamilyPolicy::V4Only);
+    mgr.register_torrent(tid, None);
+    let out = SocketAddr::from(([198, 51, 100, 1], 6881));
+    let inbound = SocketAddr::from(([198, 51, 100, 2], 6881));
+    mgr.add_candidate(tid, out, PeerSource::Tracker, &bl)?;
+    let tcp = TransportKind::Tcp;
+    let first = mgr.accept_connection(tid, out, tcp, PeerDirection::Outbound, &bl)?;
+    mgr.accept_connection(tid, inbound, tcp, PeerDirection::Inbound, &bl)?;
+    // A later discovery of a connected peer does not move it to another source.
+    mgr.add_candidate(tid, out, PeerSource::Pex, &bl)?;
+
+    let counts = |mgr: &PeerManager| {
+        let from = PeerBook::default().swarm_stats(mgr, tid).peers_from;
+        (from.tracker, from.incoming, from.pex)
+    };
+    assert_eq!(counts(&mgr), (1, 1, 0));
+    mgr.disconnect(first.id);
+    assert_eq!(counts(&mgr), (0, 1, 0));
+    mgr.accept_connection(tid, out, tcp, PeerDirection::Outbound, &bl)?;
+    assert_eq!(counts(&mgr), (0, 1, 1));
     Ok(())
 }

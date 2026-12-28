@@ -2,7 +2,9 @@ use tr_codec::InfoHash;
 use tr_codec::metainfo::AnnounceList;
 
 use crate::discovery::TrackerErrorKind;
-use crate::discovery::announcer::{AnnounceEvent, AnnounceUpdate, Announcer, TrackerFailure};
+use crate::discovery::announcer::{
+    AnnounceEvent, AnnounceUpdate, Announcer, TrackerFailure, TrackerRunState,
+};
 use crate::seams::RngMode;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -170,5 +172,36 @@ fn rebind_announce_leaves_http_announce_in_flight() -> TestResult {
         ann.tick(101).announces.pop().map(|a| a.event),
         Some(AnnounceEvent::Started)
     );
+    Ok(())
+}
+
+#[test]
+fn announce_state_follows_the_next_announce_time() -> TestResult {
+    let mut ann = Announcer::new(false);
+    let mut rng = RngMode::Seeded(3);
+    let list = AnnounceList::from_tiers(&[vec!["https://t0.test/announce".into()]]);
+    ann.register(hash(1), &list, 100);
+    let state = |ann: &Announcer| {
+        let row = ann.tracker_stats(hash(1)).into_iter().next();
+        row.map(|r| (r.state, r.next_at))
+    };
+    let is = |ann: &Announcer, want| state(ann).is_some_and(|(s, _)| s == want);
+
+    assert!(is(&ann, TrackerRunState::Inactive));
+    ann.queue_event(hash(1), AnnounceEvent::Started, 100);
+    assert!(is(&ann, TrackerRunState::Queued));
+    let req = ann.tick(100).announces.pop().ok_or("started")?;
+    assert!(is(&ann, TrackerRunState::Active));
+    let update = AnnounceUpdate {
+        interval: 600,
+        ..Default::default()
+    };
+    assert!(ann.finish_announce(&req, Ok(update), 100, &mut rng));
+    assert!(is(&ann, TrackerRunState::Waiting));
+    assert_eq!(state(&ann).and_then(|(_, at)| at), Some(700));
+
+    ann.queue_event(hash(1), AnnounceEvent::Stopped, 101);
+    assert!(is(&ann, TrackerRunState::Inactive));
+    assert!(ann.has_pending_announce(hash(1)));
     Ok(())
 }

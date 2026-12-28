@@ -32,6 +32,7 @@ async fn make_framed_io(
         addr: peer,
         transport: TransportKind::Tcp,
         direction: PeerDirection::Outbound,
+        source: crate::peer::PeerSource::Incoming,
     };
     let hs = HandshakeOutcome {
         torrent: HandshakeTorrent {

@@ -53,7 +53,6 @@ pub struct SwarmState {
     pub is_done: bool,
     pub connected: BTreeMap<PeerConnectionId, PeerConnection>,
     pub candidates: BTreeMap<SocketAddr, Candidate>,
-    pub ever_from: PeerSourceCounts,
     pub strikes: StrikeMap,
     pub(in crate::peer::mgr) dial_cursor: Option<SocketAddr>,
     pub(in crate::peer::mgr) seed_cooldowns: BTreeMap<SocketAddr, SeedCooldown>,

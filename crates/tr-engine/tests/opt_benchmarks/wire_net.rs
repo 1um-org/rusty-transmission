@@ -42,6 +42,7 @@ fn spawn_peer(
         addr,
         transport: tr.kind(),
         direction,
+        source: tr_engine::peer::PeerSource::Incoming,
     };
     let outcome = HandshakeOutcome {
         torrent: HandshakeTorrent {

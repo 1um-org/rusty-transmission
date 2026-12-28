@@ -4,7 +4,6 @@ use crate::session::actor::SessionActor;
 use crate::session::settings;
 use crate::torrent::limits::SessionLimitValues;
 use crate::torrent::peers_stats::{EtaEstimate, EtaInput, EtaSmoother};
-use crate::torrent::queue::{idle_seconds_mono, is_stalled_stat};
 use crate::torrent::state::{Activity, TorrentEntry};
 use crate::view::torrent_scalars::TorrentMetrics;
 
@@ -118,12 +117,7 @@ impl SessionActor {
         let queue = &self.inbox.state.torrents.queue_cfg;
         let activity = entry.activity(queue);
         if lazy.stalled {
-            let idle = idle_seconds_mono(activity, entry.flags.last_active_mono_ms, self.now_utp());
-            m.is_stalled = is_stalled_stat(
-                idle,
-                queue.queue_stalled_enabled,
-                queue.queue_stalled_minutes,
-            );
+            m.is_stalled = entry.is_stalled(queue, self.inbox.seams.clock.now_unix());
         }
         if lazy.eta {
             m.eta = self.eta_for(entry, defaults, activity, lazy.needs_swarm(), m);

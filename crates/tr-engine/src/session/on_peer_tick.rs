@@ -233,9 +233,9 @@ impl PeerBook {
         };
         let (mut peers_from, mut known_peers_from) = Default::default();
         swarm
-            .ever_from
+            .connected
             .values()
-            .for_each(|s| record_source(&mut peers_from, *s));
+            .for_each(|c| record_source(&mut peers_from, c.source));
         swarm
             .candidates
             .values()

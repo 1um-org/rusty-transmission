@@ -1,4 +1,4 @@
-//! Compact per-swarm bookkeeping: 14-byte source counters and a bounded IP strike/ban map.
+//! Per-swarm bookkeeping: a bounded IP strike/ban map, seed cooldowns and address checks.
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, SocketAddr};
@@ -6,50 +6,12 @@ use std::net::{IpAddr, SocketAddr};
 use crate::discovery::blocklist::Blocklist;
 use crate::error::EngineError;
 use crate::net::FamilyPolicy;
-use crate::peer::{PeerAddr, PeerSource};
+use crate::peer::PeerAddr;
 
 use super::dial::{SEED_COOLDOWN_MIN_SEC, SEED_COOLDOWN_REPEAT_SEC};
 
 pub const MAX_STRIKES: u8 = 5;
 pub const STRIKE_MAP_CAP: usize = 1024;
-
-static ALL_SOURCES: [PeerSource; 7] = [
-    PeerSource::Incoming,
-    PeerSource::Lpd,
-    PeerSource::Tracker,
-    PeerSource::Dht,
-    PeerSource::Pex,
-    PeerSource::Resume,
-    PeerSource::Ltep,
-];
-
-/// How many peers connected per source (replaces a per-address map).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct PeerSourceCounts([u16; 7]);
-
-impl PeerSourceCounts {
-    fn slot(src: PeerSource) -> usize {
-        ALL_SOURCES.iter().position(|s| *s == src).unwrap_or(0)
-    }
-
-    pub fn record(&mut self, src: PeerSource) {
-        if let Some(count) = self.0.get_mut(Self::slot(src)) {
-            *count = count.saturating_add(1);
-        }
-    }
-
-    pub fn count(&self, src: PeerSource) -> u16 {
-        self.0.get(Self::slot(src)).copied().unwrap_or(0)
-    }
-
-    /// One entry per recorded connection, like iterating the old address map.
-    pub fn values(&self) -> impl Iterator<Item = &'static PeerSource> + '_ {
-        ALL_SOURCES
-            .iter()
-            .zip(self.0.iter())
-            .flat_map(|(src, &n)| std::iter::repeat_n(src, usize::from(n)))
-    }
-}
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Strike {

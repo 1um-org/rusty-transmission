@@ -14,7 +14,7 @@ mod tests;
 
 pub use super::bep40_priority;
 use counts::SeedCooldown;
-pub use counts::{PeerSourceCounts, StrikeMap, validate_peer_addr};
+pub use counts::{StrikeMap, validate_peer_addr};
 use counts::{addr_ok, has_ip};
 pub use dial::{SEED_COOLDOWN_MAX_SEC, SEED_COOLDOWN_MIN_SEC, SEED_COOLDOWN_REPEAT_SEC};
 pub use telemetry::{DialOutcome, PeerTelemetryDelta};
@@ -229,13 +229,6 @@ impl PeerManager {
                 .record_pre_admission_reject(PreAdmissionRejectReason::DuplicateIp);
             return Err(io_err(ErrorKind::AlreadyExists, "duplicate IP"));
         }
-        let conn = PeerConnection {
-            id,
-            torrent: tor,
-            addr: peer,
-            transport,
-            direction,
-        };
         let out_src = || {
             s.candidates
                 .get(&addr)
@@ -245,7 +238,14 @@ impl PeerManager {
             PeerDirection::Inbound => PeerSource::Incoming,
             PeerDirection::Outbound => out_src(),
         };
-        s.ever_from.record(src);
+        let conn = PeerConnection {
+            id,
+            torrent: tor,
+            addr: peer,
+            transport,
+            direction,
+            source: src,
+        };
         s.connected.insert(id, conn);
         (self.next_id, _) = (id.0.saturating_add(1), self.by_conn.insert(id, tor));
         let len = self.by_conn.len();

@@ -1,4 +1,5 @@
 use std::error::Error;
+use tr_codec::json::Value;
 use tr_codec::metainfo::{TorrentFile, TorrentMetainfo};
 use tr_codec::{InfoHash, crypto::sha1_digest};
 
@@ -6,6 +7,7 @@ use super::*;
 use crate::seams::ManualClock;
 use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
 use crate::torrent::lifecycle::AddTorrentParams;
+use crate::view::{TorrentGetFormat, TorrentGetIds, TorrentGetMode, TorrentGetReq};
 
 fn add_tor(
     a: &mut SessionActor,
@@ -176,6 +178,7 @@ async fn torrent_counts_cover_every_state_and_stalled_downloads() -> Result<(), 
         TorrentState::Running,
         TorrentState::Running,
     ];
+    let mut ids = Vec::new();
     for (n, state) in (0u8..).zip(states) {
         let files = [("c.bin", false)];
         let id = add_tor(&mut actor, 0x40 + n, vec![[n; 20]], &files, &dl, 110)?;
@@ -183,15 +186,40 @@ async fn torrent_counts_cover_every_state_and_stalled_downloads() -> Result<(), 
         let entry = torrents.get_mut(&id).ok_or("entry")?;
         entry.torrent.state = state;
         entry.flags.verify_state = crate::torrent::state::VerifyState::None;
-        // Only the last one has been idle longer than the stall limit.
-        entry.flags.last_active_mono_ms = Some(if n == 3 { 0 } else { u64::MAX });
+        // Both running ones were just started and have moved no data.
+        if matches!(entry.torrent.state, TorrentState::Running) {
+            entry.mark_started(110);
+        }
+        ids.push(id);
     }
     actor.inbox.state.torrents.queue_cfg.queue_stalled_minutes = 0;
+    let third = *ids.get(2).ok_or("third")?;
     tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    // Only the last one has then been idle longer than the stall limit.
+    let torrents = &mut actor.inbox.state.torrents.torrents;
+    let busy = torrents.get_mut(&third).ok_or("busy")?;
+    busy.flags.touch_activity_mono(0);
+    let get = TorrentGetReq {
+        ids: TorrentGetIds::All,
+        fields: vec!["is_stalled".to_owned()],
+        format: TorrentGetFormat::Object,
+    };
+    let page = actor.torrent_get(&get, TorrentGetMode::SyncSnapshot)?;
+    let stalled: Vec<_> = page.rows.iter().map(|r| r.get("is_stalled")).collect();
+    let (no, yes) = (Value::from(false), Value::from(true));
+    assert_eq!(stalled, [Some(&no), Some(&no), Some(&no), Some(&yes)]);
     let m = actor.torrent_counts();
     assert_eq!((m.torrents_total, m.torrents_downloading), (4, 2));
     assert_eq!((m.torrents_queued, m.torrents_verifying), (1, 1));
     assert_eq!((m.torrents_relocating, m.torrents_stalled), (0, 1));
+
+    // A stall restored from the resume file shows until the torrent moves data.
+    let torrents = &mut actor.inbox.state.torrents.torrents;
+    let restored = torrents.get_mut(&third).ok_or("restored")?;
+    restored.mark_started(110);
+    restored.resume.queue_stalled = Some(true);
+    actor.inbox.state.torrents.queue_cfg.queue_stalled_minutes = 30;
+    assert_eq!(actor.torrent_counts().torrents_stalled, 1);
     Ok(())
 }
 
