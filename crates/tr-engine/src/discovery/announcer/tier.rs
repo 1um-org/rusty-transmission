@@ -1,5 +1,6 @@
 use std::cmp::Reverse;
 use std::collections::VecDeque;
+use std::net::SocketAddr;
 
 use tr_codec::metainfo::AnnounceEntry;
 
@@ -8,14 +9,9 @@ use super::{
     MAX_MULTISCRAPE, SCRAPE_INTERVAL, SCRAPE_STEP, ScrapeUpdate, TierKey, TrackerCounts,
     TrackerFailure, at, round_scrape,
 };
+use crate::discovery::blocklist_telemetry::BlockCheck;
+use crate::discovery::{DiscoveryPolicy, TrackerErrorKind};
 use crate::seams::RngMode;
-
-#[path = "announcer_tier_err.rs"]
-mod announcer_tier_err;
-#[path = "announcer_tier/util.rs"]
-mod util;
-use util::derive_scrape_url;
-pub use util::{filter_tracker_peers, retry_delay};
 
 impl Announcer {
     pub fn finish_scrape(
@@ -298,3 +294,107 @@ fn is_udp(url: &str) -> bool {
     url.get(..6)
         .is_some_and(|s| s.eq_ignore_ascii_case("udp://"))
 }
+
+impl Tier {
+    pub(super) fn fail(&mut self, rng: &mut RngMode) -> u64 {
+        if let Some(mut tracker) = self.trackers.pop_front() {
+            tracker.failures = tracker.failures.saturating_add(1);
+            self.trackers.push_back(tracker);
+        }
+        self.announce_interval = None;
+        self.manual_interval = None;
+        let failures = self.trackers.front().map_or(0, |tracker| tracker.failures);
+        retry_delay(
+            failures,
+            if failures >= 2 {
+                rng.next_u64().unwrap_or_default() % 60
+            } else {
+                0
+            },
+        )
+    }
+
+    /// Back off a failed scrape without rotating or resetting a working announce tier.
+    pub(super) fn scrape_fail(&mut self, rng: &mut RngMode) -> u64 {
+        let failures = self.trackers.front_mut().map_or(0, |tracker| {
+            tracker.scrape_failures = tracker.scrape_failures.saturating_add(1);
+            tracker.scrape_failures
+        });
+        retry_delay(
+            failures,
+            if failures >= 2 {
+                rng.next_u64().unwrap_or_default() % 60
+            } else {
+                0
+            },
+        )
+    }
+}
+
+impl TrackerFailure {
+    pub(super) fn unregistered(&self) -> bool {
+        self.kind == TrackerErrorKind::UnregisteredTorrent
+    }
+
+    pub(super) fn scrape_too_long(&self) -> bool {
+        matches!(
+            self.kind,
+            TrackerErrorKind::BadRequest | TrackerErrorKind::ScrapeTooLong
+        )
+    }
+}
+
+fn derive_scrape_url(url: &str) -> Option<String> {
+    if let Some((prefix, tail)) = url.rsplit_once('/')
+        && let Some(suffix) = tail.strip_prefix("announce")
+    {
+        Some(format!("{prefix}/scrape{suffix}"))
+    } else {
+        url.starts_with("udp:").then(|| url.to_owned())
+    }
+}
+
+pub fn retry_delay(failures: u32, jitter: u64) -> u64 {
+    let jitter = jitter % 60;
+    match failures {
+        0 => 0,
+        1 => 20,
+        2 => 300 + jitter,
+        3 => 900 + jitter,
+        4 => 1800 + jitter,
+        5 => 3600 + jitter,
+        _ => 7200 + jitter,
+    }
+}
+
+#[inline(never)]
+fn filter_peers_inner(
+    policy: DiscoveryPolicy,
+    blocked: &mut dyn FnMut(std::net::IpAddr) -> bool,
+    peers: &mut dyn Iterator<Item = SocketAddr>,
+) -> Vec<SocketAddr> {
+    peers
+        .filter(|peer| {
+            peer.port() != 0
+                && policy.family_policy().allows_addr(*peer)
+                && !peer.ip().is_unspecified()
+                && !peer.ip().is_multicast()
+                && !blocked(peer.ip())
+        })
+        .collect()
+}
+
+/// Drops unusable tracker peers. Pass `&mut Blocklist` to count each blocklisted peer as a hit.
+pub fn filter_tracker_peers(
+    policy: DiscoveryPolicy,
+    mut blocklist: impl BlockCheck,
+    peers: impl IntoIterator<Item = SocketAddr>,
+) -> Vec<SocketAddr> {
+    let mut blocked = |ip| blocklist.hit(ip);
+    let mut it = peers.into_iter();
+    filter_peers_inner(policy, &mut blocked, &mut it)
+}
+
+#[cfg(test)]
+#[path = "tier_tests.rs"]
+mod tests;
