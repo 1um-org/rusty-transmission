@@ -49,9 +49,11 @@ impl SessionActor {
         });
     }
 
-    fn submit_queued(&mut self, queued: QueuedMutation) {
+    /// Returns whether the mutation went back on the queue.
+    fn submit_queued(&mut self, queued: QueuedMutation) -> bool {
         if self.work.closing {
-            return respond(queued.reply, Err(EngineHandleError::Closed.into()));
+            respond(queued.reply, Err(EngineHandleError::Closed.into()));
+            return false;
         }
         let ids = self.selected(&queued.args);
         // `slot_taken` covers the active fence too, so a later mutation of a fenced torrent always
@@ -63,11 +65,18 @@ impl SessionActor {
         });
         let saving = self.work.saving && queued.kind == MutationKind::Remove;
         if ids.is_empty() || !(saving || blocked) {
-            return self.run_mutation(queued);
+            self.run_mutation(queued);
+            return false;
         }
         match self.reload_pin.defer_mutation(queued) {
-            Ok(()) => self.work.mutation_fence.extend(ids),
-            Err(queued) => respond(queued.reply, Err(busy("deferred mutation queue is full"))),
+            Ok(()) => {
+                self.work.mutation_fence.extend(ids);
+                true
+            }
+            Err(queued) => {
+                respond(queued.reply, Err(busy("deferred mutation queue is full")));
+                false
+            }
         }
     }
 
@@ -101,15 +110,7 @@ impl SessionActor {
     /// Re-submits queued mutations in order with their first queue time; still-blocked ones queue
     /// again (rebuilding the fence), and closing answers every one with `Closed`.
     pub(super) fn drain_deferred_mutations(&mut self) {
-        let queued = self.reload_pin.take_deferred_mutations();
-        if queued.is_empty() {
-            return;
-        }
-        self.work.mutation_fence.clear();
-        queued.into_iter().for_each(|q| self.submit_queued(q));
-        if !self.work.closing {
-            self.resume_held_work();
-        }
+        self.retry_deferred_mutations(true);
     }
 
     /// Any completion can free a save or a `torrent_jobs` slot or a move a queued mutation waits on.
@@ -129,25 +130,30 @@ impl SessionActor {
     /// Peer tick, also while saving: answers mutations queued for `MUTATION_WAIT_MS` with `Busy`,
     /// re-submits the rest, and resumes disk work the fence held back.
     pub(super) fn expire_deferred_mutations(&mut self) {
-        let now_ms = self.inbox.seams.clock.now_millis();
+        self.retry_deferred_mutations(false);
+    }
+
+    fn retry_deferred_mutations(&mut self, resume_if_still_queued: bool) {
         let queued = self.reload_pin.take_deferred_mutations();
         if queued.is_empty() {
             return;
         }
-        // A wall clock stepped backwards counts as expired, so the wait stays bounded.
-        let (expired, kept): (Vec<_>, Vec<_>) = queued.into_iter().partition(|q| {
-            let waited = now_ms.saturating_sub(q.queued_at_ms);
-            !(0..MUTATION_WAIT_MS).contains(&waited)
-        });
+        let now_ms = self.inbox.seams.clock.now_millis();
         self.work.mutation_fence.clear();
-        kept.into_iter().for_each(|q| self.submit_queued(q));
-        if expired.is_empty() {
-            return;
+        let mut resume = resume_if_still_queued;
+        for q in queued {
+            // A wall clock stepped backwards counts as expired, so the wait stays bounded.
+            let waited = now_ms.saturating_sub(q.queued_at_ms);
+            if !self.work.closing && !(0..MUTATION_WAIT_MS).contains(&waited) {
+                respond(q.reply, Err(busy("torrent disk operation still pending")));
+                resume = true;
+            } else {
+                resume |= !self.submit_queued(q);
+            }
         }
-        for q in expired {
-            respond(q.reply, Err(busy("torrent disk operation still pending")));
+        if resume && !self.work.closing {
+            self.resume_held_work();
         }
-        self.resume_held_work();
     }
 
     /// Restarts the wire flush and verify the fence may have held back.

@@ -173,12 +173,61 @@ async fn a_queued_set_location_expires_busy_and_closing_answers_closed() -> Test
     let closing = send(&mut actor, set, location(id, &elsewhere, true)).await;
     actor.expire_deferred_mutations();
     assert_eq!(handle_error(expiring.await?), Some(EngineHandleError::Busy));
+    clock.advance(std::time::Duration::from_secs(10));
     actor.work.closing = true;
     actor.drain_deferred_mutations();
     assert_eq!(
         handle_error(closing.await?),
         Some(EngineHandleError::Closed)
     );
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn mutation_tick_rearms_flush_when_a_fresh_mutation_leaves_queue() -> TestResult {
+    let clock = ManualClock::new(30_000_000);
+    let (mut actor, tmp) = make_actor(&clock, "mutation-tick-resume")?;
+    let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
+    actor.work.torrent_jobs.insert(id);
+    let mut rx = send(
+        &mut actor,
+        EngineCommand::TorrentSetLocation,
+        location(id, &tmp.0.join("elsewhere"), false),
+    )
+    .await;
+    assert!(pending(&mut rx));
+    actor.work.torrent_jobs.remove(&id);
+    actor.work.pending_pieces.insert(id, vec![0]);
+    actor.work.disk_flush = None;
+
+    actor.expire_deferred_mutations();
+
+    assert!(actor.reload_pin.take_deferred_mutations().is_empty());
+    assert!(
+        actor.work.disk_flush.is_some(),
+        "held-back flush was not re-armed"
+    );
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn completion_drain_rejects_an_expired_mutation_before_running_it() -> TestResult {
+    let clock = ManualClock::new(30_000_000);
+    let (mut actor, tmp) = make_actor(&clock, "mutation-drain-expired")?;
+    let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
+    actor.work.torrent_jobs.insert(id);
+    let mut rx = send(&mut actor, EngineCommand::TorrentRenamePath, rename(id)).await;
+    assert!(pending(&mut rx));
+    clock.advance(std::time::Duration::from_secs(10));
+    actor.work.torrent_jobs.remove(&id);
+
+    actor.drain_mutations_after_completion();
+
+    assert_eq!(
+        rx.try_recv().ok().and_then(handle_error),
+        Some(EngineHandleError::Busy),
+    );
+    assert!(!actor.work.torrent_jobs.contains(&id));
     Ok(())
 }
 
