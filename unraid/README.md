@@ -3,6 +3,8 @@
 - `rusty-vpn-sidecar.xml`: the WireGuard sidecar; install it first.
 - `rusty-transmission.xml`: the daemon, which joins the sidecar's network.
 
+Keep `--stop-timeout=60` in the daemon template's Extra Parameters. After applying the template, verify the effective setting with [the Tower deploy check](../telemetry/tower-deploy-check.sh).
+
 ## Debugging
 
 ### More detail in the log

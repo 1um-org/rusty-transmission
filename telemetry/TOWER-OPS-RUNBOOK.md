@@ -59,14 +59,20 @@ Pin `<Repository>ghcr.io/1um-org/<image>@sha256:<manifest-digest></Repository>` 
 3. **Update/recreate `rusty-transmission` SECOND** (required because `--network container:rusty-vpn-sidecar` binds to the sidecar's old container ID until `rusty-transmission` is recreated; keep `--user=99:100 --cap-drop=ALL --read-only --security-opt=no-new-privileges:true --tmpfs=/tmp --mount type=volume,src=rusty-vpn-run,dst=/run/vpn,readonly,volume-nocopy --restart=unless-stopped --stop-timeout=60`; on Unraid, open the container's edit page and click **Apply** so an updated template takes effect).
 4. **Update/recreate `rusty-transmission-web` THIRD** (keep `--add-host=host.docker.internal:host-gateway --user=99:100 --cap-drop=ALL --read-only --security-opt=no-new-privileges:true --restart=unless-stopped`).
 
+For an approved scripted run on Tower, install `tower-safe-recreate.sh` alongside `tower-deploy-check.sh`. The default invocation prints the plan. Apply with `--apply --recreate /absolute/path/to/recreate-one`, where the reviewed executable takes one container name and applies that container's saved, digest-pinned configuration. Keep torrent clients from restarting work during maintenance and record active torrent IDs for manual resume after §1.3. On failure, inspect the stack before proceeding.
+
 ### 1.3 Post-Deploy Verification (`[READ-ONLY]`)
+
+Run the installed `tower-deploy-check.sh` to verify Docker applied the 60-second daemon stop timeout from the template.
 ```sh
 # 1. Container status & pinned image
 docker ps --filter name=rusty- --format '{{.Names}} {{.Image}} {{.Status}}'
 
-# 2. Shared network namespace (both must print identical net:[inode])
-docker exec rusty-vpn-sidecar readlink /proc/1/ns/net
-docker exec rusty-transmission readlink /proc/1/ns/net
+# 2. Read the shared network namespaces from the host. Both must print the same net:[inode].
+for name in rusty-vpn-sidecar rusty-transmission; do
+  pid=$(docker inspect --format '{{.State.Pid}}' "$name")
+  if [ "$pid" -gt 0 ]; then readlink "/proc/$pid/ns/net"; fi
+done
 
 # 3. Sidecar native telemetry (verify healthy: true) & daemon healthcheck
 docker exec rusty-vpn-sidecar vpn-sidecar telemetry
@@ -188,14 +194,16 @@ done
      ```
    - **Array stop:** Add `/bin/bash /boot/config/custom/rusty-rt-telemetry.sh --mode prestop` to `/boot/config/stop` (or Unraid User Scripts **"At Stopping of Array"**).
 
+4. Install `telemetry/tower-collect-web.sh` under `/boot/config/custom/` and add it to hourly Dynamix cron. It probes the local published Web port (`WEB_HEALTH_PORT`, default 9092) and writes one atomic snapshot per UTC day to `/mnt/user/appdata/rusty-web-telemetry`, the existing Web sync source (`TOWER_WEB_DIR`). The first hourly run after UTC midnight closes out the previous day. Counts cover retained RPC proxy logs at the configured log level and can be incomplete after rotation or replacement.
+
 ### 5.2 Mac SSH Sync Cutover (`[APPROVAL-GATED]`)
 1. **Verify SSH host key:**
    ```sh
    ssh -o StrictHostKeyChecking=yes -o BatchMode=yes root@tower.local 'echo ok'
    ```
-2. **Test backfill sync:**
+2. **Test backfill sync** from the checkout root. To also run the regression check and the seven-day report, use `telemetry/nightly-telemetry.sh --backfill`.
    ```sh
-   /Users/amartins/dev/1um/rusty-transmission/telemetry/sync-telemetry.sh --backfill
+   telemetry/sync-telemetry.sh --backfill
    ```
 3. **Migrate LaunchAgent** from `com.rusty-transmission.telemetry.plist` to `com.rusty-transmission.telemetry-sync.plist.example`:
    ```sh
@@ -207,18 +215,15 @@ done
    - Remove `~/Library/LaunchAgents/com.rusty-transmission.telemetry.plist` and `/Users/amartins/dev/1um/rusty-transmission/telemetry/.telemetry.netrc` (one literal path per `rm`).
 5. **Run regression & daily UTC reports (`[READ-ONLY]`):** *(Note: RT/VPN transfer counters are since-boot cumulative within each boot session; the check alerts on corrupt counters only when they grow. Dates are UTC.)*
    ```sh
-   # Combined nightly wrapper (sync + regression --exit-on-alert + 7-day markdown report; always emits report)
-   /Users/amartins/dev/1um/rusty-transmission/telemetry/nightly-telemetry.sh
-
-   python3 /Users/amartins/dev/1um/rusty-transmission/telemetry/check-telemetry-regressions.py \
-     --rt-dir /Users/amartins/dev/1um/rusty-transmission/telemetry/synced/rt \
-     --vpn-dir /Users/amartins/dev/1um/rusty-transmission/telemetry/synced/vpn \
+   python3 telemetry/check-telemetry-regressions.py \
+     --rt-dir telemetry/synced/rt \
+     --vpn-dir telemetry/synced/vpn \
      --format text --exit-on-alert
 
-   python3 /Users/amartins/dev/1um/rusty-transmission/telemetry/daily-utc-report.py \
-     --rt-dir /Users/amartins/dev/1um/rusty-transmission/telemetry/synced/rt \
-     --vpn-dir /Users/amartins/dev/1um/rusty-transmission/telemetry/synced/vpn \
-     --web-dir /Users/amartins/dev/1um/rusty-transmission/telemetry/synced/web \
-     --log-files /Users/amartins/dev/1um/rusty-transmission/telemetry/telemetry-sync.log \
+   python3 telemetry/daily-utc-report.py \
+     --rt-dir telemetry/synced/rt \
+     --vpn-dir telemetry/synced/vpn \
+     --web-dir telemetry/synced/web \
+     --log-files telemetry/telemetry-sync.log \
      --days 7 --format markdown
    ```

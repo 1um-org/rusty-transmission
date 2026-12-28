@@ -1,0 +1,6 @@
+/synced/
+/telemetry-sync.log
+/.sync-stage.*
+/.telemetry-rejected/
+/.missing-days-alerted.json
+/.telemetry.netrc

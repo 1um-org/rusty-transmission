@@ -13,6 +13,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from test_tower_scripts import mock_tower_commands
+
 TELEMETRY_DIR = Path(__file__).resolve().parent
 CHECK_SCRIPT = TELEMETRY_DIR / "check-telemetry-regressions.py"
 REPORT_SCRIPT = TELEMETRY_DIR / "daily-utc-report.py"
@@ -353,6 +355,14 @@ class TestSyntheticAndMultiBoot(unittest.TestCase):
 
 
 class TestDailyUtcReportAndLogDedup(unittest.TestCase):
+    def test_compare_boots_rejects_freshness_option(self) -> None:
+        proc = subprocess.run(
+            [sys.executable, "-B", str(REPORT_SCRIPT), "--compare-boots", "aaaa", "bbbb", "--max-age", "0"],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("--max-age requires the daily report", proc.stderr)
+
     @staticmethod
     def _write_missing_day_logs(root: Path) -> list[Path]:
         first = root / "telemetry-error.log"
@@ -652,7 +662,9 @@ class TestTelemetryShellWorkflows(unittest.TestCase):
             "#!/usr/bin/env python3\nimport json, os, sys\nargs=sys.argv[1:]\n"
             "with open(os.environ['MOCK_SSH_LOG'], 'a', encoding='utf-8') as f: f.write(json.dumps({'argv':args,'cwd':os.getcwd()})+'\\n')\n"
             "if '-MNf' in args: raise SystemExit(int(os.environ.get('MOCK_PREFLIGHT_RC','0')))\n"
-            "if args and args[-1].startswith('test -d '): raise SystemExit(1)\nraise SystemExit(0)\n",
+            "if args and args[-1].startswith('test -d '):\n"
+            "    raise SystemExit(0 if os.environ.get('MOCK_WEB_PRESENT') == '1' else 1)\n"
+            "raise SystemExit(0)\n",
             encoding="utf-8",
         )
         rsync = bin_dir / "rsync-mock"
@@ -660,7 +672,9 @@ class TestTelemetryShellWorkflows(unittest.TestCase):
             "#!/usr/bin/env python3\nimport json, os, shutil, sys\nargs=sys.argv[1:]\n"
             "with open(os.environ['MOCK_RSYNC_LOG'], 'a', encoding='utf-8') as f: f.write(json.dumps({'argv':args,'cwd':os.getcwd()})+'\\n')\n"
             "src, dst = args[-2:]\nsrc_path = src.split(':', 1)[1].rstrip('/')\n"
-            "shutil.copytree(src_path, dst.rstrip('/'), dirs_exist_ok=True)\n",
+            "if os.environ.get('MOCK_FAIL_RT') == '1' and '/rt/' in src_path: raise SystemExit(23)\n"
+            "ignore = shutil.ignore_patterns('.web.*') if '--exclude=.web.*' in args else None\n"
+            "shutil.copytree(src_path, dst.rstrip('/'), dirs_exist_ok=True, ignore=ignore)\n",
             encoding="utf-8",
         )
         ssh.chmod(0o755)
@@ -674,6 +688,51 @@ class TestTelemetryShellWorkflows(unittest.TestCase):
             "PATH": "/usr/bin:/bin",
         }
         return env, ssh_log, rsync_log, data
+
+    def test_web_collector_sync_and_report(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env, _, rsync_log, data = self._sync_fixture(root)
+            web_env = mock_tower_commands(root / "remote")
+            web_env["MOCK_SCENARIO"] = "rollover"
+            env["MOCK_WEB_PRESENT"] = "1"
+            collector = subprocess.run(
+                ["bash", str(TELEMETRY_DIR / "tower-collect-web.sh")],
+                env=web_env, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(collector.returncode, 0, collector.stderr)
+            (Path(web_env["TOWER_WEB_DIR"]) / ".web.unpublished.json").write_text("{}")
+            sync = subprocess.run(
+                ["bash", str(TELEMETRY_DIR / "sync-telemetry.sh"), "--since", "2026-12-27"],
+                env=env, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(sync.returncode, 0, sync.stderr)
+            self.assertIn("--exclude=.web.*", rsync_log.read_text())
+            web = data / "synced" / "web"
+            self.assertEqual(sorted(entry.name for entry in web.iterdir()), ["2026-12-27.json", "2026-12-28.json"])
+            self.assertEqual(set(report_mod.load_web_by_utc_date(web)), {"2026-12-27", "2026-12-28"})
+            report = report_mod.build_utc_report(
+                rt_dir=data / "synced" / "rt", web_dir=web,
+                log_files=[data / "telemetry-sync.log"], date="2026-12-27",
+            )
+            self.assertIs(report["days"][0]["web"]["healthy"], True)
+            self.assertEqual(report["days"][0]["web"]["requests_total"], 2)
+            self.assertEqual(report["days"][0]["web"]["status_502"], 1)
+            self.assertEqual(report["freshness"]["sources"]["web"]["last_sync_status"], "synced")
+            self.assertIn("| True | 2 | 1 |", report_mod.format_markdown(report))
+
+    def test_sync_reports_full_rt_transfer_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env, _, _, data = self._sync_fixture(Path(tmp))
+            env["MOCK_FAIL_RT"] = "1"
+            proc = subprocess.run(
+                ["bash", str(TELEMETRY_DIR / "sync-telemetry.sh")],
+                env=env, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            sync = report_mod.load_sync_status([data / "telemetry-sync.log"])
+            self.assertEqual(sync["rt"], {"last_sync_status": "sync_failed", "sync_failure_lines": 3})
+            self.assertEqual(sync["vpn"]["last_sync_status"], "synced")
 
     def test_sync_preflight_failure_is_sanitized_and_skips_rsync(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

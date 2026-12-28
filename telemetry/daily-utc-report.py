@@ -181,14 +181,25 @@ def load_web_by_utc_date(web_dir: Path | None) -> dict[str, dict[str, Any]]:
         if not isinstance(data, dict):
             continue
 
-        utc_date = check.snapshot_date(entry, data)
+        try:
+            captured = int(data.get("captured_unix_s") or 0)
+            if data.get("collector") == "tower-web-v1":
+                # At UTC rollover, yesterday's log window is finalized after midnight.
+                utc_date = dt.date.fromisoformat(data.get("utc_date")).isoformat()
+            else:
+                utc_date = check.snapshot_date(entry, data)
+        except (TypeError, ValueError, OverflowError, OSError):
+            continue
         if not utc_date:
             continue
 
         prev = by_date.get(utc_date)
-        if prev is None or int(data.get("captured_unix_s", 0) or 0) >= int(prev.get("captured_unix_s") or 0):
+        if prev is None or captured >= prev["captured_unix_s"]:
             by_date[utc_date] = {
-                "captured_unix_s": int(data.get("captured_unix_s", 0) or 0),
+                "captured_unix_s": captured,
+                "healthy": data.get("healthy"),
+                "running": data.get("running"),
+                "docker_restart_count": data.get("docker_restart_count"),
                 "uptime_s": data.get("uptime_s"),
                 "requests_total": data.get("requests_total", data.get("http_requests_total")),
                 "status_502": _extract_status_502(data),
@@ -485,10 +496,11 @@ def format_markdown(report: dict[str, Any]) -> str:
         "# Daily UTC Telemetry Report",
         "",
         "_Note: RT DL/UL GiB are since-boot cumulative totals summed across boot sessions active on that UTC date._",
+        "_Web liveness is the latest local health probe. Web RPC and 502 counts use the available proxy logs for that UTC day and may be incomplete._",
         "",
     ]
-    lines.append("| UTC Date | RT Boots | RT Uptime (h) | RT DL (GiB, boot) | RT UL (GiB, boot) | VPN Healthy | VPN Unhealthy (s) | Web Req | Web 502 |")
-    lines.append("| --- | ---: | ---: | ---: | ---: | :---: | ---: | ---: | ---: |")
+    lines.append("| UTC Date | RT Boots | RT Uptime (h) | RT DL (GiB, boot) | RT UL (GiB, boot) | VPN Healthy | VPN Unhealthy (s) | Web Live | Web RPC | Web 502 |")
+    lines.append("| --- | ---: | ---: | ---: | ---: | :---: | ---: | :---: | ---: | ---: |")
     for row in report["days"]:
         rt = row["rt"]
         vpn = row["vpn"]
@@ -499,10 +511,11 @@ def format_markdown(report: dict[str, Any]) -> str:
         rt_ul = f"{rt['uploaded_bytes'] / (1024 ** 3):.2f}" if rt else "-"
         vpn_h = str(vpn["healthy"]) if vpn and vpn["healthy"] is not None else "-"
         vpn_u = str(vpn["unhealthy_secs_total"]) if vpn and vpn["unhealthy_secs_total"] is not None else "-"
+        web_live = str(web["healthy"]) if web and web.get("healthy") is not None else "-"
         web_req = str(web["requests_total"]) if web and web["requests_total"] is not None else "-"
         web_502 = str(web["status_502"]) if web and web["status_502"] is not None else "-"
         lines.append(
-            f"| {row['utc_date']} | {rt_boots} | {rt_up} | {rt_dl} | {rt_ul} | {vpn_h} | {vpn_u} | {web_req} | {web_502} |"
+            f"| {row['utc_date']} | {rt_boots} | {rt_up} | {rt_dl} | {rt_ul} | {vpn_h} | {vpn_u} | {web_live} | {web_req} | {web_502} |"
         )
 
     fr = report["freshness"]
@@ -580,6 +593,8 @@ def main(argv: list[str] | None = None) -> int:
         help="Per-boot RSS/uptime/sample summary for two build-commit prefixes, instead of the daily report.",
     )
     args = parser.parse_args(argv)
+    if args.compare_boots and args.max_age is not None:
+        parser.error("--max-age requires the daily report and cannot be used with --compare-boots")
 
     rt_dir = Path(args.rt_dir) if args.rt_dir else _default_rt_dir()
 

@@ -441,6 +441,7 @@ PY
 rsync_tree() {
   local remote_subdir="$1"
   local local_stage="$2"
+  shift 2
   mkdir -p "$local_stage"
   local_stage="$(cd "$local_stage" && pwd)"
   local ssh_cmd=""
@@ -451,7 +452,7 @@ rsync_tree() {
     quoted="\"$arg\""
     ssh_cmd+=" $quoted"
   done
-  (cd "$ACTIVE_STAGE_ROOT" && "$SYNC_RSYNC_BIN" -a --timeout=30 \
+  (cd "$ACTIVE_STAGE_ROOT" && "$SYNC_RSYNC_BIN" -a --timeout=30 "$@" \
     -e "$ssh_cmd" "$TOWER_SSH_TARGET:$remote_subdir/" \
     "$local_stage/") >/dev/null 2>&1
 }
@@ -512,20 +513,21 @@ PY
 
   # 1. Sync RT (snapshots/, daily-utc/, daily-rt-raw/)
   local sub
+  local rt_subdirs=(snapshots daily-utc daily-rt-raw)
   local rt_failed=0
-  for sub in snapshots daily-utc daily-rt-raw; do
+  for sub in "${rt_subdirs[@]}"; do
     if ! rsync_tree "$TOWER_RT_DIR/$sub" "$rt_stage/$sub"; then
       append_sync_log "ERROR sync_failed source=rt subdir=$sub"
       had_error=1
-      rt_failed=1
+      rt_failed=$((rt_failed + 1))
     fi
   done
   local rt_res
   rt_res="$(validate_and_install_tree "$rt_stage" "$SYNC_DATA_DIR/synced/rt" "rt" "$since_arg")"
-  if (( rt_failed != 0 )); then
-    append_sync_log "INFO synced source=rt status=partial $rt_res"
-  else
+  if (( rt_failed == 0 )); then
     append_sync_log "INFO synced source=rt status=ok $rt_res"
+  elif (( rt_failed < ${#rt_subdirs[@]} )); then
+    append_sync_log "INFO synced source=rt status=partial $rt_res"
   fi
 
   # 2. Sync VPN
@@ -538,14 +540,15 @@ PY
     append_sync_log "INFO synced source=vpn $vpn_res"
   fi
 
-  # 3. Sync Web (if present on Tower; rc=1 means absent, rc>=2 means SSH failure)
+  # 3. Sync Web's atomically published UTC snapshots, excluding in-progress writes.
+  # The probe returns 1 for an absent directory or >=2 for SSH failure.
   local web_probe_rc=0
   (cd "$stage_root" && "$SYNC_SSH_BIN" "${SSH_OPTS[@]}" \
     -o ControlMaster=auto -o ControlPersist=60 \
     -o "ControlPath=$SSH_CONTROL_PATH" "$TOWER_SSH_TARGET" \
     "test -d '$TOWER_WEB_DIR'") >/dev/null 2>&1 || web_probe_rc=$?
   if (( web_probe_rc == 0 )); then
-    if ! rsync_tree "$TOWER_WEB_DIR" "$web_stage"; then
+    if ! rsync_tree "$TOWER_WEB_DIR" "$web_stage" --exclude='.web.*'; then
       append_sync_log "ERROR sync_failed source=web"
       had_error=1
     else
