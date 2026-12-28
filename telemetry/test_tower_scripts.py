@@ -141,8 +141,14 @@ def mock_tower_commands(root: Path) -> dict[str, str]:
     mock = root / "fixture-command"
     mock.write_text(f"#!{sys.executable}\n" + MOCK, encoding="utf-8")
     mock.chmod(0o755)
-    for name in ("docker", "curl", "date", "flock", "sleep", "timeout", "prestop", "recreate", "ssh", "rsync"):
+    for name in ("docker", "curl", "date", "flock", "sleep", "timeout", "recreate", "ssh", "rsync"):
         (root / name).symlink_to(mock)
+    prestop_fixture = root / "hooks" / "prestop"
+    prestop_fixture.parent.mkdir()
+    prestop_fixture.symlink_to(mock)
+    prestop = root / "prestop"
+    prestop.write_text(f'exec {shlex.quote(str(prestop_fixture))} "$@"\n', encoding="utf-8")
+    prestop.chmod(0o644)
     return {
         "PATH": f"{root}:/usr/bin:/bin",
         "TOWER_WEB_DIR": str(root / "web"),
@@ -156,6 +162,10 @@ class TestTowerScripts(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        for script in TELEMETRY.glob("tower-*.sh"):
+            installed = self.root / script.name
+            installed.write_bytes(script.read_bytes())
+            installed.chmod(0o644)
         self.env = mock_tower_commands(self.root)
         self.journal = Path(self.env["MOCK_JOURNAL"])
 
@@ -166,7 +176,7 @@ class TestTowerScripts(unittest.TestCase):
 
     def script(self, script: str, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["bash", str(TELEMETRY / script), *args],
+            ["/bin/bash", str(self.root / script), *args],
             input="fixture-user\nfixture-pass\n",
             env=self.env, capture_output=True, text=True, timeout=15, check=False,
         )

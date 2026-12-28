@@ -59,11 +59,11 @@ Pin `<Repository>ghcr.io/1um-org/<image>@sha256:<manifest-digest></Repository>` 
 3. **Update/recreate `rusty-transmission` SECOND** (required because `--network container:rusty-vpn-sidecar` binds to the sidecar's old container ID until `rusty-transmission` is recreated; keep `--user=99:100 --cap-drop=ALL --read-only --security-opt=no-new-privileges:true --tmpfs=/tmp --mount type=volume,src=rusty-vpn-run,dst=/run/vpn,readonly,volume-nocopy --restart=unless-stopped --stop-timeout=60`; on Unraid, open the container's edit page and click **Apply** so an updated template takes effect).
 4. **Update/recreate `rusty-transmission-web` THIRD** (keep `--add-host=host.docker.internal:host-gateway --user=99:100 --cap-drop=ALL --read-only --security-opt=no-new-privileges:true --restart=unless-stopped`).
 
-For an approved scripted run on Tower, install `tower-safe-recreate.sh` alongside `tower-deploy-check.sh`. The default invocation prints the plan. Apply with `--apply --recreate /absolute/path/to/recreate-one`, where the reviewed executable takes one container name and applies that container's saved, digest-pinned configuration. Keep torrent clients from restarting work during maintenance and record active torrent IDs for manual resume after §1.3. On failure, inspect the stack before proceeding.
+For an approved scripted run on Tower, install `tower-safe-recreate.sh` alongside `tower-deploy-check.sh`. From the installation directory, run `/bin/bash ./tower-safe-recreate.sh` to print the plan. Apply with `/bin/bash ./tower-safe-recreate.sh --apply --recreate /absolute/path/to/recreate-one`, where the reviewed executable takes one container name and applies that container's saved, digest-pinned configuration. Keep torrent clients from restarting work during maintenance and record active torrent IDs for manual resume after §1.3. On failure, inspect the stack before proceeding.
 
 ### 1.3 Post-Deploy Verification (`[READ-ONLY]`)
 
-Run the installed `tower-deploy-check.sh` to verify Docker applied the 60-second daemon stop timeout from the template.
+From the installation directory, run `/bin/bash ./tower-deploy-check.sh` to verify Docker applied the 60-second daemon stop timeout from the template.
 ```sh
 # 1. Container status & pinned image
 docker ps --filter name=rusty- --format '{{.Names}} {{.Image}} {{.Status}}'

@@ -62,13 +62,13 @@ PLAN
   exit 0
 fi
 
-for command_path in "$recreate" "$prestop"; do
-  [[ "$command_path" == /* && -f "$command_path" && -x "$command_path" ]] ||
-    fail "supply executable absolute recreate and pre-stop paths"
-done
+[[ "$recreate" == /* && -f "$recreate" && -x "$recreate" ]] ||
+  fail "supply an executable absolute recreate path"
+[[ "$prestop" == /* && -f "$prestop" ]] ||
+  fail "supply an absolute path to a pre-stop script"
 script_dir="$(cd "$(dirname "$0")" && pwd)"
 deploy_check="$script_dir/tower-deploy-check.sh"
-[[ -x "$deploy_check" ]] || fail "install the sibling tower-deploy-check.sh"
+[[ -f "$deploy_check" ]] || fail "install the sibling tower-deploy-check.sh"
 for tool in curl jq docker flock timeout; do
   command -v "$tool" >/dev/null || fail "missing utility: $tool"
 done
@@ -181,7 +181,7 @@ done
 (( SECONDS + 15 < deadline )) || fail "drain timeout leaves insufficient time for the announce grace"
 sleep 15
 all_stopped "$deadline" || fail "torrents became active during the announce grace"
-"$prestop" --mode prestop 9>&- >/dev/null 2>&1 || fail "pre-stop telemetry failed"
+/bin/bash "$prestop" --mode prestop 9>&- >/dev/null 2>&1 || fail "pre-stop telemetry failed"
 all_stopped "$(( SECONDS + 10 ))" || fail "torrents became active before container stop"
 unset rpc_credentials session_id rpc_result
 
@@ -200,6 +200,6 @@ while :; do
 done
 
 recreate_one "$daemon" "$old_daemon"
-"$deploy_check"
+/bin/bash "$deploy_check"
 recreate_one "$web" "$old_web"
 printf '%s\n' 'Stack recreated. Complete post-deploy verification before resuming torrents.'
