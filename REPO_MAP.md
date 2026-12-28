@@ -145,8 +145,6 @@ crates/
      webseed_tests.rs: scheduler_waits_for_low_rate_budget_and_reconciles_partial_failure,capped_webseed_shares_with_peer_and_respects_pause_and_unlimited_fast_path
    discovery/
     announcer.rs: DueAnnounce.log_name,Announcer.{new,register,queue_event,manual_announce,abort_udp_in_flight,abort_in_flight,update_priority,request_scrape,finish_announce,defer_announce,defer_scrape}
-    announcer_tier.rs: Announcer.{finish_scrape,counts},Tier.{due_at,enqueue,priority,abort_in_flight,can_announce,can_scrape,announce_success},Tracker.{new,update_counts},is_udp
-    announcer_tier_err.rs: Tier.{fail,scrape_fail},TrackerFailure.{unregistered,scrape_too_long},hash,trackers,due_at_ignores_scrape_at_for_unscrapable_tracker,scrape_too_long_steps_down_without_rotating_working_announce_tier,generic_scrape_failure_does_not_rotate_working_announce_tier
     blocklist.rs: Blocklist.{new,set_enabled,is_enabled,reload,reload_with_cap,ranges,try_from_codec_ranges,installed,encode_v3,is_blocked},BlocklistBuilder.{new,push_bytes,finish,check_cap,push_range,push_body,finish_ranges},lookup_v4,v6_has_mapped,same_family,merge_bounded,range,v4,v6,hit,mapped_v6_matches_v4_rule_and_back,try_from_codec_ranges_merges_v4_and_v6_preserves_enabled,reload_over_cap_rejects_and_preserves_prior_snapshot,reload_accepts_latin1_peerguardian_and_skips_bad_lines
     blocklist_telemetry.rs: BlockCheck.hit,Blocklist.{hit,rule_count,note_hit,check_hit,note_reload,inherit_counters,drain_telemetry},BlocklistCounters.fmt,counts_reloads_hits_and_rules_across_snapshots,check_hit_counts_only_matches_and_shared_checks_stay_silent
     dht.rs: queue_dns_handle,Actor.{publish,family_ready,ready,refresh_dns,reseed,run}
@@ -181,8 +179,9 @@ crates/
      stats_tests.rs: hash,finish,tracker_error_only_reports_when_every_tier_fails,rebind_announce_restores_stopped,rebind_announce_preserves_completed_before_later_events,check_abort,rebind_announce_leaves_http_announce_in_flight
      telemetry.rs: is_udp,Announcer.{note_announce,note_scrape,note_announce_at,note_scrape_at,note_announce_outcome,note_scrape_outcome,note_http,note_webseed_bytes,note_webseed_backoff,net_counters,drain_telemetry},scheme_split_and_drain,gt500_buckets_preflight_and_zero_urls_exported,webseed_outcome_never_guesses_bytes_or_backoffs
      tests.rs: hash,loaded,tick_with_10k_torrents_is_fast_and_scales_budget,backwards_wall_clock_does_not_freeze_scheduler,remove_clears_due_entries,deferred_announce_retries_in_one_second_without_failure,tracker_stats_populates_sitename,stop_clears_only_acknowledged_bytes_for_its_tier,periodic_and_completed_announces_preserve_the_session_total,multi_tier_failover_multiscrape_and_zero_urls_exported
-    announcer_tier/
-     util.rs: derive_scrape_url,retry_delay,filter_peers_inner,filter_tracker_peers
+     tier.rs: Announcer.{finish_scrape,counts},Tier.{due_at,enqueue,priority,abort_in_flight,can_announce,can_scrape,announce_success,fail,scrape_fail},Tracker.{new,update_counts},is_udp,derive_scrape_url,retry_delay,filter_peers_inner,filter_tracker_peers
+     tier_tests.rs: due_at_ignores_scrape_at_for_unscrapable_tracker,scrape_too_long_steps_down_without_rotating_working_announce_tier,generic_scrape_failure_does_not_rotate_working_announce_tier
+     tracker_error.rs: TrackerErrorKind.{http,classify,classify_tracker_failure,outcome_reason,as_str},tracker_error_kind_classifies_all_failure_categories
     dht_persist/
      tests.rs: oversized_dht_dat_is_skipped_not_fatal
     tracker_udp/
@@ -323,12 +322,14 @@ crates/
     mod.rs: fill_from_slot,os_fill_bytes,cached_urandom_fd,ClockMode.{now_millis,now_unix},millis,ManualClock.{new,now_millis,set_millis,advance},HookRecorder.{record,drain},DnsHandle.{new,cached,store,cache_len,clear,pending,admit},DnsSlot.{permit,release}
     privacy.rs: PrivacyProfile.{is_strict,allows_unbound_dht},StorageRoots.{new,with_config_dir,roots,validate},ValidatedRootPath.{as_path,root,into_path_buf,as_ref},escape,check_absolute,check_components,regular_unlinked
     temp_root.rs: unique_temp_root
+    utp_rx_drop_reason.rs: UtpRxDropReason
     tests.rs: timed_out_script_is_killed_and_reaped,quick_script_exits_normally,hook_exec_reports_spawn_and_nonzero_failures,admit_rejects_when_queue_full,os_rng_reuses_single_urandom_fd,os_rng_drops_cached_handle_on_read_error,client_ltep_name_matches_transmission_version,storage_roots_rejects_parent_of_config_dir
    session/
     actor.rs: SessionActor.{new,next_deadline,run,on_completion,on_timer,accepts_handshake}
     actor_boot.rs: spawn_actor,close_actor,Fixture.{new,seams,config,drop},v4,v6,boot_fails_closed_when_enabled_and_skips_oversized_when_disabled,reload_oversized_blocklist_fails_closed_and_preserves_snapshot,multi_file_streaming_merge_collapses_duplicates_and_enforces_cap
     actor_commands.rs: SessionActor.{on_command,replace_blocklist,query_space,finish_ip_route},object,invalid,respond,busy,udp_announce,busy_maps_to_engine_handle_error_busy,blocklist_single_flight_and_remove_save_guard
-    actor_dht_state.rs: SessionActor.{is_torrent_dht_eligible,cancel_dht_hash,on_private_metadata_installed,fold_dht_detail,reconcile_dht},announce_dht_page_cooldown_idle_suspend_cancel_and_tracker_first
+    actor_dht.rs: SessionActor.{is_torrent_dht_eligible,cancel_dht_hash,on_private_metadata_installed,fold_dht_detail,reconcile_dht,announce_dht,announce_dht_page}
+    actor_dht_tests.rs: announce_dht_page_cooldown_idle_suspend_cancel_and_tracker_first
     actor_dial.rs: SessionActor.{dial_peers,dial_tcp,dial_tcp_with_plain,dial_proxy,finish_dial,encryption_mode,now_utp,on_utp_command,find_utp_peer,disconnect,has_pending_outbound_utp,drain_handshake_retries}
     actor_dial_pieces.rs: wanted_pieces,wants_more,WantPlan.is_endgame,build_plan,note_block,clear_partial,with_plan,want_plan_tracks_wanted_completed_in_o1_and_rebuilds_on_drift
     actor_dial_prime.rs: build_ltep_handshake,SessionActor.prime_peer,ltep_handshake_advertises_client_ltep_name,inbound_suppresses_duplicate_have_all_and_have_none,apply_wire_choke_wires_on_remote_choke_for_non_fext_only
@@ -338,6 +339,7 @@ crates/
     actor_discovery.rs: SessionActor.{maintenance,dispatch_tracker,udp_tracker,udp_options,start_udp_tracker,tracker_udp_result,tracker_announced,tracker_scraped,finish_ip}
     actor_discovery_job.rs: Dispatched.{pending,latency_ms},TrackerJob.{url,mark_sent},latency_exists_only_after_dispatch,start,dispatch,udp_closed_queue_has_no_dispatch_latency,reply,outcome,udp_lookup_would_block_is_dns_but_queue_pressure_is_local,udp_begin_counts_ssrf_once,udp_connect_replies_record_one_failure,udp_connect_timeout_then_fallback_success
     actor_discovery_seed.rs: SessionActor.{enforce_seed_limits,sync_default_trackers},effective_trackers,step_proxy,proxy_dial_preserves_retry_plain_and_honors_encryption_required,rollback_failure_schedules_rebind_retry_and_recovers_when_port_freed
+    actor_disk_ownership.rs: DiskOwnership.{slot_taken,claim_job,release_job,job_running,has_jobs,fence,clear_fences,fenced,begin_move,end_move,moving,jobs,moves}
     actor_disk_queue.rs: SessionActor.{submit_mutation,submit_queued,run_mutation,unfenced,selected,drain_deferred_mutations,drain_mutations_after_completion,finish_save_then_drain,expire_deferred_mutations,resume_held_work}
     actor_disk_queue_tests.rs: args,location,rename,send,pending,handle_error,answer,disk_mutations_wait_for_an_internal_torrent_job_instead_of_failing_busy,a_later_mutation_of_a_fenced_torrent_queues_behind_the_earlier_one,a_moving_torrent_queues_mutations_until_the_move_finishes,a_queued_set_location_expires_busy_and_closing_answers_closed,set_location_and_rename_do_not_wait_for_a_save,lost_wire_reply_releases_fence_and_faults_write,wire_preparation_failure_invalidates_unchecked_piece,wire_failure_clears_pending_checks_except_verified
     actor_fetch.rs: Operation.reject,SessionActor.{add_from_url,update_blocklist,port_test,http,fail_webseed,cancel_webseed,defer_tracker,note_webseed_backoff_if,note_webseed_backoff,apply_http_result}
@@ -348,7 +350,6 @@ crates/
     actor_layout.rs: SessionActor.{sync_swarm_state,bump_layout_gen,ensure_layout_gen,clear_layout_state,prepare_layout,apply_event_effects,pump_layouts,finish_layout,check_layout_data}
     actor_layout_tests.rs: sample_meta,add_tor,run_layout,agy02a_and_note1_cleanup,check_layout_data_respects_cached_blocks_and_stops_when_unbacked,start_verify_arms_flush_for_subpiece_cached_blocks,state_aware_probe_order_and_paused_verify_stays_untouched
     actor_local.rs: LocalDiscovery.{reserve_layout,portmap_busy,cancel_portmap,reset_portmap,remove_lpd_due,retain_lpd_due,reset_lpd},SessionActor.{pulse_local,pulse_lpd,announce_lpd_torrents,unmap_stale_portmap,finish_local,lpd_peers,wire_options},shutdown_peers,discover_ip_routes
-    actor_local_dht.rs: SessionActor.{announce_dht,announce_dht_page},drive_paused,accept_connect,finish_proxy,proxy_handshake_timeout_preserves_retry_plan_but_tunnel_timeout_does_not,review_metadata_transition
     actor_metadata.rs: SessionActor.{try_stage_metadata,finish_metadata,send_metadata_msg},finalize,current_metadata,completion_is_current_unless_deleting_or_mismatched_generation
     actor_metadata_fail.rs: SessionActor.{peer_metadata_size,seed_metadata_from_peer,prune_stalled_metadata,request_metadata,restart_metadata,on_metadata_install_error,disconnect_metadata_size,note_metadata_failure,fail_metadata_torrent},on_installed
     actor_metadata_retry.rs: SessionActor.{retry_completed_metadata,submit_metadata,tick_metadata_requests,insert_metadata_download},peer_meta_size,majority_metadata_size,strict_majority_metadata_size,majority_vote_picks_plurality_and_breaks_ties_deterministically,strict_majority_requires_over_half_of_connected_votes
@@ -404,7 +405,6 @@ crates/
     actor_view_scratch.rs: SessionActor.{has_sending_peer,fill_scratch,fill_peer_views,apply_scratch,fill_piece_availability,desired_for},announce_attempt,tracker_state,peer_flags
     actor_view_tests.rs: Dir.drop,meta,actor,add,req,chunk,chunk_mode_pages_at_most_32_and_limits_removed_to_first_page,missing_bytes_handles_partial_complete_and_short_last_block,rate_uses_monotonic_clock_not_wall_clock,set_files_unwanted_updates_dnd_mask_and_emits_changed
     actor_view_tracker.rs: SessionActor.{begin_udp_addresses,tracker_failed,tracker_failed_privacy,tracker_failed_udp,tracker_failed_http,tracker_preflight_error,tracker_resolve_error,tracker_rejected,tracker_failed_kind,tracker_failed_with_reason,tracker_http_result},timeout_sets_last_announce_timed_out_and_unregistered_stops_retry
-    actor_view_tracker_kind.rs: TrackerErrorKind.{http,classify,classify_tracker_failure,outcome_reason,as_str},tracker_error_kind_classifies_all_failure_categories
     actor_webseed_tests.rs: disconnected_supplier_stays_unknown,only_full_supplier_is_blamed,webseed_actor,batch,next_task,commit,shared_block_counts_for_both_pieces,http_success_keeps_bad_hash_pause,last_piece_keeps_webseed_until_hash_result,only_a_good_piece_clears_bad_hash_failures,webseed_hash_backoff
     actor_wire.rs: SessionActor.{apply_wire_event,on_peer_batch,on_peer_event},port_result,compact_addr
     actor_wire_choke.rs: SessionActor.{tick_peers_now,tick_peers,sync_peer_dnd,sync_peer_interest,evict_for_inbound,evict_for_torrent_inbound,strike_peer,strike_ip,prune_utp_orphans,retry_utp_tcp,pulse_peer_bandwidth,magnet_duplicate}
@@ -708,7 +708,6 @@ crates/
    swarm_tracker_udp.rs: Profile.load,run,wait_until,answer,announce,at,raw_udp_connect_and_announce_keep_transaction_ids_and_peer_ports
    swarm_transfer_exec.rs: entry,checked,add,start,baseline
    swarm_webseed.rs: serve,Webseed.{new,answer,open,record},set_content_range,range_for_file,read_ranges,translates_bep19_range_headers
-   temp_root.rs: unique_temp_root
    udp_relay.rs: Faults.{default,validate},RelayQueue.{new,enqueue,next_due,pop_due},UdpRelay.{bind,local_addr,run},Routes.forward,wake
    udp_relay_tests.rs: cd31_ipv4_and_ipv6_golden_frames,replay,same_seed_replays_loss_jitter_and_reordered_delivery,queue_limits_and_equal_deadlines_are_stable,loopback_relay_round_trips_a_registered_fixture,oracle_uses_pinned_local_images_and_bypasses_entrypoint_script,oracle_overrides_and_cli_keep_argument_boundaries
  transmission-daemon/
@@ -744,7 +743,6 @@ crates/
    run_probe.rs: DaemonApp.run,prepare,finish_runtime,run_healthcheck,run_telemetry,run_probe,probe_runtime,runtime
    run_reload.rs: read_reload_settings,verify_live_rpc,reload,single_open_reload_rejects_missing_empty_and_strict_symlink,live_rpc_check_blocks_non_loopback_downgrade_on_sighup
    signals.rs: Signals.{new,next},set_no_new_privs,protect_process,apply_umask,notify,notify_to,notify_address,PidFile.{from_config,create,drop},no_new_privs_succeeds
-   temp_root.rs: unique_temp_root
    watchdir.rs: Watchdir.{from_config,next,take_telemetry,bind_trash,effective_trash,failed_stats,scan_spawns,retry_pending,trash,is_generic,poll_dir,scan,record_failure,shrink_failed,ingest}
    watchdir_backend.rs: Backend.{new,wait},poller,InotifyFd.as_raw_fd,open,wait
    watchdir_err.rs: IngestError.{new,from_finalize},record_failed_key,is_transient,is_permanent_finalize,erofs_and_eacces_finalize_errors_are_permanent
@@ -867,10 +865,9 @@ xtask/
   audit.rs: mktmp,unq,run,run_with_extra_deny,run_deny_batch,sh,copy_skip_git,rewrite_deny_db_path,check_manifest_str,inline_table_pkg,arr,gs,edge_active,check_metadata_json,inventory_lock_windows_sys,count_vendor_unsafe
   audit_tests.rs: manifest_and_metadata_checks,dep_cap_vendor_unsafe_and_deny
   check.rs: run_check,run_t2,run_tier,run_tier_with_ci,run_t0,run_t1,run_t1_stages,lookup_verify_t0,run_self,spawn,sh,sh_tests,sh_checked,print_json_errors
-  check_dag.rs: run,card_reached,read_dag,reach_map,run_with,collect_disk,is_excl,arr_f,str_f,u64_f,str_vec,mk,err_has,real_dag_and_rules
   check_suites.rs: reject_card_in_ci,discover_integration_suites,check_suite_floor,integration_test_cmd,expected_targets,check_t2_suites,count_test_results,verify_suite_totals,verify_exact_suites,verify_target_set,verify_running_targets,pkg_from_id,verify_json_targets,run_test_bins,per_suite_nonzero_exact_and_targets
   check_t2.rs: run,run_tagged,check_t2_image_platform,run_all,run_pkg_integration_tests,run_all_stages,run_w7,run_milestone,prebuild_t1,verify_inject_diff,run_codec_and_inject,run_exe,build_test_bins,build_bin,run_t1_audit_fuzz
-  check_tests.rs: mk_tmp,wr,ws_root,vals,targs,err_has,rt,tier_t0_nonzero_test_enforcement_and_errors,check_dag_progressive_and_strict_rules,card_gating_t1_and_t2_milestones,fail_closed_gates_and_card_gating,pkg_integration_tests_require_nonzero_lib_and_suites
+  check_tests.rs: mk_tmp,wr,ws_root,vals,targs,err_has,rt,tier_t0_nonzero_test_enforcement_and_errors,card_gating_t1_and_t2_milestones,fail_closed_gates_and_card_gating,pkg_integration_tests_require_nonzero_lib_and_suites
   image.rs: target_platform,run,compute_source_hash,collect_files,extract_elf_needed,validate_needed_libs,validate_image_inspect,le,git_meta,synth_elf,copy_sources_elf_and_inspect_validation
   image_debug.rs: export_and_check
   lexer.rs: strip_comments_and_strings,skip_lit,tokenize,norm_id,extract_paths,extract_paths_and_aliases,parse_use,is_id

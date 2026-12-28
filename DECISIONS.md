@@ -182,3 +182,9 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
 - Limit: UNIT3D-style trackers refuse a repeated `started` for a while. It is retried with the normal backoff, which
   can take tens of minutes to get through after a crash, and the old row keeps the old address until then.
 - `unraid` and compose stop with a 60 s timeout. The daemon's own grace is 8 s; the rest is headroom.
+
+## Generalized refactor (2026-12-27)
+
+- Adopts `1um/rust` LOC/function-length limits (`rloc` 800/1000 prod, 1000/1500 test, `clippy.toml` `too-many-lines-threshold = 150`) and retires the `xtask` 300-line Rust gate (`rules_lines.rs`) and `check-dag` manifest gate (`check_dag.rs`).
+- Magnet promotion retires every tracker URL that accepted an announce (ordered behind any in-flight announce via `Announcer::finish_retired`) and introduces typed `TrackerErrorKind` (`discovery/announcer/tracker_error.rs`).
+- `DiskOwnership` (`session/actor_disk_ownership.rs`) encapsulates per-torrent disk job, mutation fence, and move state; `Privacy` (`torrent/state.rs`) models the tri-state privacy predicate.
