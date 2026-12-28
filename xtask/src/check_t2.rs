@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{join_workers, parse_cargo_artifacts, print_timings, timed};
 
-pub(super) type PrebuiltT1 = (Vec<TestBin>, Vec<TestBin>, Option<PathBuf>);
+pub(super) type PrebuiltT1 = (Vec<TestBin>, Vec<TestBin>, PathBuf);
 
 pub(super) fn run(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
     let Some(tag) = ms else {
@@ -179,7 +179,6 @@ pub(super) fn prebuild_t1(
     r: &Path,
     tc: &str,
     codec_suites: &[String],
-    harness: bool,
     off: bool,
 ) -> Result<PrebuiltT1, String> {
     let unit = build_test_bins(r, tc, None, off)?;
@@ -190,9 +189,7 @@ pub(super) fn prebuild_t1(
         let exp = expected_targets(true, codec_suites);
         build_test_bins(r, &cmd, Some(("tr-codec", &exp)), off)?
     };
-    let h = harness
-        .then(|| build_bin(r, "build -p tr-harness", "tr-harness", off))
-        .transpose()?;
+    let h = build_bin(r, "build -p tr-harness", "tr-harness", off)?;
     Ok((unit, c, h))
 }
 
@@ -208,20 +205,17 @@ pub(super) fn run_codec_and_inject(
     r: &Path,
     codec_bins: &[TestBin],
     expected_codec: u64,
-    harness_exe: Option<&Path>,
+    harness_exe: &Path,
 ) -> Result<(), String> {
     if expected_codec > 0 {
         run_test_bins(codec_bins, true, expected_codec, true)?;
     }
-    if let Some(exe) = harness_exe {
-        let out = Command::new(exe)
-            .current_dir(r)
-            .args(["rpc-diff", "--inject-diff"])
-            .output()
-            .map_err(|e| format!("{e}"))?;
-        verify_inject_diff(out.status.code(), &String::from_utf8_lossy(&out.stderr))?;
-    }
-    Ok(())
+    let out = Command::new(harness_exe)
+        .current_dir(r)
+        .args(["rpc-diff", "--inject-diff"])
+        .output()
+        .map_err(|e| format!("{e}"))?;
+    verify_inject_diff(out.status.code(), &String::from_utf8_lossy(&out.stderr))
 }
 
 pub(super) fn run_exe(r: &Path, exe: &Path, args: &[&str]) -> Result<(), String> {
@@ -270,26 +264,21 @@ fn build_bin(r: &Path, cmd: &str, name: &str, off: bool) -> Result<PathBuf, Stri
         .ok_or_else(|| format!("missing `{name}` executable from `cargo {cmd}`"))
 }
 
-pub(super) fn run_t1_audit_fuzz(r: &Path, audit: bool, fuzz: bool) -> Result<(), String> {
+pub(super) fn run_t1_audit_fuzz(r: &Path) -> Result<(), String> {
     let (fd, fm) = (r.join("fuzz/deny.toml"), Some(Path::new("fuzz/Cargo.toml")));
-    if audit {
-        let ex: &[(&Path, Option<&Path>)] = if fuzz { &[(fd.as_path(), fm)] } else { &[] };
-        crate::audit::run_with_extra_deny(r, ex)?;
-    }
-    if fuzz {
-        let dir = crate::tier_t3::fuzz_cache_dir().join("check-target");
-        std::fs::create_dir_all(&dir).map_err(|e| format!("{e}"))?;
-        let out = Command::new("cargo")
-            .current_dir(r)
-            .args("check --locked --offline --manifest-path fuzz/Cargo.toml".split_whitespace())
-            .env("CARGO_TARGET_DIR", &dir)
-            .output()
-            .map_err(|e| format!("{e}"))?;
-        print!("{}", String::from_utf8_lossy(&out.stdout));
-        eprint!("{}", String::from_utf8_lossy(&out.stderr));
-        if !out.status.success() {
-            return Err("cargo check --manifest-path fuzz/Cargo.toml failed".into());
-        }
+    crate::audit::run_with_extra_deny(r, &[(fd.as_path(), fm)])?;
+    let dir = crate::tier_t3::fuzz_cache_dir().join("check-target");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{e}"))?;
+    let out = Command::new("cargo")
+        .current_dir(r)
+        .args("check --locked --offline --manifest-path fuzz/Cargo.toml".split_whitespace())
+        .env("CARGO_TARGET_DIR", &dir)
+        .output()
+        .map_err(|e| format!("{e}"))?;
+    print!("{}", String::from_utf8_lossy(&out.stdout));
+    eprint!("{}", String::from_utf8_lossy(&out.stderr));
+    if !out.status.success() {
+        return Err("cargo check --manifest-path fuzz/Cargo.toml failed".into());
     }
     Ok(())
 }

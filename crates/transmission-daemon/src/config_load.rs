@@ -32,8 +32,8 @@ mod wildcard_tests;
 #[path = "config_profile_tests.rs"]
 mod profile_tests;
 
-use credentials::apply_rpc_environment;
 pub(crate) use credentials::salt_password;
+use credentials::{apply_rpc_environment, read_rpc_pair};
 
 pub struct LoadedConfig {
     pub engine: EngineConfig,
@@ -167,7 +167,7 @@ fn apply_overrides_with_warnings(
     Ok(warnings)
 }
 
-/// Side-effect-free merged settings shared by the daemon and probes (no salting or writes).
+/// Merges settings for the probe without salting passwords or writing files.
 pub(crate) fn merged_settings_readonly(
     cli: &Cli,
     env: &EnvMode,
@@ -175,31 +175,8 @@ pub(crate) fn merged_settings_readonly(
     mut file: Map<String, Value>,
 ) -> Res<(Map<String, Value>, Vec<String>)> {
     let mut warnings = apply_env_mode(&mut file, env)?;
-    let has_cred = |name| -> Res<bool> {
-        Ok(env
-            .var_os(name)
-            .filter(|v| !v.is_empty())
-            .map(|v| {
-                v.into_string()
-                    .map_err(|_| crate::cli::CliError::Invalid(name))
-            })
-            .transpose()?
-            .is_some())
-    };
-    match (
-        has_cred("TRANSMISSION_RPC_USERNAME")?,
-        has_cred("TRANSMISSION_RPC_PASSWORD")?,
-    ) {
-        (true, true) => {
-            file.insert("rpc_authentication_required".into(), true.into());
-        }
-        (false, false) => {}
-        _ => {
-            return Err(crate::cli::CliError::Message(
-                "set both TRANSMISSION_RPC_USERNAME and TRANSMISSION_RPC_PASSWORD".into(),
-            )
-            .into());
-        }
+    if let Ok(Some(_)) = read_rpc_pair(env) {
+        file.insert("rpc_authentication_required".into(), true.into());
     }
     let (settings, merge_warnings) = merge_profile_settings(cli, env, profile, file)?;
     warnings.extend(merge_warnings);

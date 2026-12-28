@@ -88,12 +88,14 @@ pub(super) fn valid_rpc_envelope(body: &[u8]) -> bool {
 
 #[cfg(test)]
 mod parity_tests {
-    use super::load_settings;
+    use super::{credentials, load_settings};
     use crate::cli::Cli;
     use crate::config_load::config_load;
     use crate::temp_root::unique_temp_root;
     use serde_json::{Map, Value};
+    use std::ffi::OsString;
     use std::fs;
+    use std::os::unix::ffi::OsStringExt as _;
     use tr_engine::{EnvMode, acquire_config_lock};
 
     const FIELDS: [&str; 4] = [
@@ -105,6 +107,36 @@ mod parity_tests {
 
     fn pick(map: &Map<String, Value>) -> [Option<&Value>; 4] {
         FIELDS.map(|k| map.get(k))
+    }
+
+    #[test]
+    fn healthcheck_auth_override_accepts_unusable_container_credentials()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = unique_temp_root("tr-probe-auth-override");
+        let cli = Cli::parse(std::iter::empty::<&str>())?;
+        let partial = std::collections::BTreeMap::from([(
+            "TRANSMISSION_RPC_USERNAME".into(),
+            "alice".into(),
+        )]);
+        let mut invalid = partial.clone();
+        invalid.insert(
+            "TRANSMISSION_RPC_PASSWORD".into(),
+            OsString::from_vec(vec![0xff]),
+        );
+
+        for mut vars in [partial, invalid] {
+            assert!(credentials(&EnvMode::Fixed(vars.clone())).is_err());
+            vars.insert("TR_AUTH".into(), "user:pass".into());
+            let env = EnvMode::Fixed(vars);
+            let settings = load_settings(&dir, &cli, &env)?;
+            assert_ne!(
+                settings.get("rpc_authentication_required"),
+                Some(&Value::Bool(true))
+            );
+            let authorization = credentials(&env)?.ok_or("missing TR_AUTH credentials")?;
+            assert_eq!(authorization, "Basic dXNlcjpwYXNz");
+        }
+        Ok(())
     }
 
     #[test]

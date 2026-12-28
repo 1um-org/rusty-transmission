@@ -118,7 +118,7 @@ impl SessionActor {
             {
                 self.network.manager.note_pre_admission_reject(reason);
             } else if !self.network.handshakes.can_accept_peer(ip, false)
-                || self.dial_tcp_inner(peer, hash, None, true).is_err()
+                || !matches!(self.dial_tcp_inner(peer, hash, None, true), Ok(true))
             {
                 continue;
             }

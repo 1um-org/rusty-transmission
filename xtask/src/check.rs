@@ -105,8 +105,8 @@ fn run_t1_stages(
     let codec_suites = check_suite_floor(r, "tr-codec", MIN_CODEC_SUITES)?;
     let (unit_bins, codec_bins, harness_exe) = timed("prebuild+audit", timings, || {
         std::thread::scope(|s| {
-            let bw = s.spawn(|| check_t2::prebuild_t1(r, tc, &codec_suites, true, off));
-            let aw = s.spawn(|| check_t2::run_t1_audit_fuzz(r, true, true));
+            let bw = s.spawn(|| check_t2::prebuild_t1(r, tc, &codec_suites, off));
+            let aw = s.spawn(|| check_t2::run_t1_audit_fuzz(r));
             let built = bw
                 .join()
                 .unwrap_or_else(|_| Err("t1 prebuild panicked".into()));
@@ -117,7 +117,6 @@ fn run_t1_stages(
         })
     })?;
     let cl = "clippy --workspace --all-targets -- -D warnings";
-    let h = harness_exe.as_deref();
     let codec_n = if codec_suites.is_empty() {
         0
     } else {
@@ -128,17 +127,14 @@ fn run_t1_stages(
             let w = [
                 s.spawn(|| sh(r, cl, off)),
                 s.spawn(|| run_test_bins(&unit_bins, false, 1, false)),
-                s.spawn(|| check_t2::run_codec_and_inject(r, &codec_bins, codec_n, h)),
+                s.spawn(|| check_t2::run_codec_and_inject(r, &codec_bins, codec_n, &harness_exe)),
             ];
             join_workers(w, "t1")
         })
     })?;
-    if let Some(exe) = &harness_exe {
-        timed("difftest", timings, || {
-            check_t2::run_exe(r, exe, &["difftest", "--all"])
-        })?;
-    }
-    Ok(())
+    timed("difftest", timings, || {
+        check_t2::run_exe(r, &harness_exe, &["difftest", "--all"])
+    })
 }
 
 pub(crate) fn run_self(r: &Path, path: &str, cmd: &str) -> Result<(), String> {

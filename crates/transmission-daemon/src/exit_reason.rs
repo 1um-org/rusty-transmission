@@ -63,14 +63,9 @@ pub fn take(config_dir: &Path) -> u64 {
     {
         return 0;
     }
-    let reason = if bytes.len() > MAX_BYTES {
-        0
-    } else {
-        let Ok(text) = std::str::from_utf8(&bytes) else {
-            return 0;
-        };
-        u64::from(text.trim() == NETNS_REJOIN)
-    };
+    let reason = u64::from(
+        bytes.len() <= MAX_BYTES && String::from_utf8_lossy(&bytes).trim() == NETNS_REJOIN,
+    );
     if let Err(error) = fs::remove_file(&path) {
         log::warn!("Could not clear the exit reason: {error}");
     }
@@ -190,6 +185,19 @@ mod tests {
         fs::remove_dir_all(dir)?;
         assert_eq!(count_at_limit, 1);
         assert_eq!(count_over_limit, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn take_removes_non_utf8_records() -> TestResult {
+        let dir = unique_temp_root("tr-exit-reason-non-utf8");
+        fs::create_dir(&dir)?;
+        let file = dir.join(FILE);
+        fs::write(&file, [0xff])?;
+        let count = take(&dir);
+        let removed = !file.exists();
+        fs::remove_dir_all(dir)?;
+        assert_eq!((count, removed), (0, true));
         Ok(())
     }
 
