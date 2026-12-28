@@ -32,8 +32,8 @@ mod wildcard_tests;
 #[path = "config_profile_tests.rs"]
 mod profile_tests;
 
-pub(crate) use credentials::salt_password;
-use credentials::{apply_rpc_environment, read_rpc_pair};
+use credentials::apply_rpc_environment;
+pub(crate) use credentials::{read_rpc_pair, salt_password};
 
 pub struct LoadedConfig {
     pub engine: EngineConfig,

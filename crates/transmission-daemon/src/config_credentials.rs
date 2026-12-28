@@ -7,7 +7,7 @@ use tr_engine::{EngineError, EnvMode, RngMode};
 use crate::DaemonError;
 use crate::cli::CliError;
 
-pub(super) fn read_rpc_pair(env: &EnvMode) -> Result<Option<(String, String)>, CliError> {
+pub(crate) fn read_rpc_pair(env: &EnvMode) -> Result<Option<(String, String)>, CliError> {
     let credential = |name| -> Result<Option<String>, CliError> {
         env.var_os(name)
             .filter(|value| !value.is_empty())

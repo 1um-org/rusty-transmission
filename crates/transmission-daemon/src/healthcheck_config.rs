@@ -9,7 +9,7 @@ use tr_engine::EnvMode;
 use super::{ProbeResponse, failure, probe_error};
 use crate::DaemonError;
 use crate::cli::Cli;
-use crate::config_load::{merged_settings_readonly, read_existing};
+use crate::config_load::{merged_settings_readonly, read_existing, read_rpc_pair};
 
 pub(super) fn load_settings(
     directory: &Path,
@@ -25,31 +25,13 @@ pub(super) fn load_settings(
 }
 
 pub(super) fn credentials(env: &EnvMode) -> Result<Option<HeaderValue>, DaemonError> {
-    let read = |key| -> Result<Option<String>, DaemonError> {
-        env.var_os(key)
-            .filter(|value| !value.is_empty())
-            .map(|value| {
-                value
-                    .into_string()
-                    .map_err(|_| failure("invalid RPC credentials"))
-            })
-            .transpose()
-    };
-    let raw = if let Some(auth) = read("TR_AUTH")? {
-        auth
+    let raw = if let Some(auth) = env.var_os("TR_AUTH").filter(|v| !v.is_empty()) {
+        auth.into_string()
+            .map_err(|_| failure("invalid RPC credentials"))?
+    } else if let Some((user, password)) = read_rpc_pair(env).map_err(probe_error)? {
+        format!("{user}:{password}")
     } else {
-        match (
-            read("TRANSMISSION_RPC_USERNAME")?,
-            read("TRANSMISSION_RPC_PASSWORD")?,
-        ) {
-            (None, None) => return Ok(None),
-            (Some(user), Some(password)) => format!("{user}:{password}"),
-            _ => {
-                return Err(failure(
-                    "RPC environment credentials require both username and password",
-                ));
-            }
-        }
+        return Ok(None);
     };
     if !raw.contains(':') {
         return Err(failure("TR_AUTH must be in user:password form"));
