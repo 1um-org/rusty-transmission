@@ -59,6 +59,26 @@ write_day() (
   mkdir -p "$root"
   staged="$(mktemp "$root/.web.XXXXXX")"
   trap 'if [[ -f "$staged" ]]; then unlink "$staged"; fi' EXIT
+  if (( window_end == day_start + 86400 )); then
+    # A post-midnight probe cannot describe yesterday. Keep its last in-day metadata.
+    local prior='{}'
+    if [[ -f "$root/$utc_date.json" ]]; then
+      prior="$(jq -ce --arg day "$utc_date" --argjson start "$day_start" --argjson end "$window_end" '
+        select(.collector == "tower-web-v1" and .utc_date == $day)
+        | select(.captured_unix_s | type == "number" and . >= $start and . < $end)
+        | {captured_unix_s, running, healthy, docker_restart_count, uptime_s, revision}
+      ' "$root/$utc_date.json" 2>/dev/null)" || prior='{}'
+    fi
+    jq -n --arg day "$utc_date" --argjson prior "$prior" \
+      --argjson requests "$requests" --argjson bad_gateway "$bad_gateway" '
+        {schema_version: 1, collector: "tower-web-v1", utc_date: $day,
+         captured_unix_s: null, running: null, healthy: null,
+         docker_restart_count: null, uptime_s: null, revision: null}
+        + $prior + {requests_total: $requests, status_502: $bad_gateway}
+      ' > "$staged"
+    mv -f -- "$staged" "$root/$utc_date.json"
+    return
+  fi
   jq -n \
     --arg day "$utc_date" --argjson captured "$captured" \
     --arg started "$started_at" --arg revision "$revision" \

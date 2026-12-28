@@ -694,13 +694,14 @@ class TestTelemetryShellWorkflows(unittest.TestCase):
             root = Path(tmp)
             env, _, rsync_log, data = self._sync_fixture(root)
             web_env = mock_tower_commands(root / "remote")
-            web_env["MOCK_SCENARIO"] = "rollover"
             env["MOCK_WEB_PRESENT"] = "1"
-            collector = subprocess.run(
-                ["bash", str(TELEMETRY_DIR / "tower-collect-web.sh")],
-                env=web_env, capture_output=True, text=True, check=False,
-            )
-            self.assertEqual(collector.returncode, 0, collector.stderr)
+            for scenario in ("", "rollover"):
+                web_env["MOCK_SCENARIO"] = scenario
+                collector = subprocess.run(
+                    ["bash", str(TELEMETRY_DIR / "tower-collect-web.sh")],
+                    env=web_env, capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(collector.returncode, 0, collector.stderr)
             (Path(web_env["TOWER_WEB_DIR"]) / ".web.unpublished.json").write_text("{}")
             sync = subprocess.run(
                 ["bash", str(TELEMETRY_DIR / "sync-telemetry.sh"), "--since", "2026-12-27"],
@@ -716,10 +717,10 @@ class TestTelemetryShellWorkflows(unittest.TestCase):
                 log_files=[data / "telemetry-sync.log"], date="2026-12-27",
             )
             self.assertIs(report["days"][0]["web"]["healthy"], True)
-            self.assertEqual(report["days"][0]["web"]["requests_total"], 2)
+            self.assertEqual(report["days"][0]["web"]["requests_total"], 3)
             self.assertEqual(report["days"][0]["web"]["status_502"], 1)
             self.assertEqual(report["freshness"]["sources"]["web"]["last_sync_status"], "synced")
-            self.assertIn("| True | 2 | 1 |", report_mod.format_markdown(report))
+            self.assertIn("| True | 3 | 1 |", report_mod.format_markdown(report))
 
     def test_sync_reports_full_rt_transfer_failure(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

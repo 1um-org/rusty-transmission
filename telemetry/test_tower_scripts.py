@@ -39,7 +39,7 @@ if command == "curl":
     if args[-1].endswith("/healthz"):
         assert args[-1] == "http://127.0.0.1:9092/healthz"
         record("web-probe")
-        print("503" if scenario == "web-partial" else "200", end="")
+        print("503" if scenario in {"web-partial", "rollover"} else "200", end="")
         sys.exit(0)
     assert args[-1] == "http://127.0.0.1:9091/transmission/rpc"
     config = sys.stdin.read()
@@ -60,9 +60,10 @@ if command == "curl":
         active = int(polls == 0 or scenario == "active-timeout")
         result = {"active_torrent_count": None if scenario == "invalid-count" else active}
     elif method == "torrent_get":
-        assert request["params"] == {"fields": ["status"]}
-        active = scenario == "reactivated" and ["sleep", "15"] in events
-        result = {"torrents": [{"status": 4 if active else 0}]}
+        assert request["params"] == {"fields": ["status", "tracker_stats"]}
+        active = scenario == "reactivated" and ["prestop"] in events
+        trackers = [{"announce_state": 0, "next_announce_time": 0}] if scenario == "hidden-retry" else []
+        result = {"torrents": [{"status": 4 if active else 0, "tracker_stats": trackers}]}
     else:
         sys.exit(99)
     reply = {"id": request["id"], "jsonrpc": "2.0", "result": result}
@@ -78,6 +79,8 @@ elif command == "docker":
         print('INFO rusty_transmission_web::proxy: rpc proxy request method=POST path="/transmission/rpc" status=200 latency_ms=2')
         print('WARN rusty_transmission_web::proxy: rpc proxy error method=POST path="/transmission/rpc" status=502 latency_ms=2', file=sys.stderr)
         print('WARN unrelated path=/transmission/rpc status=502 endpoint=http://192.0.2.1/fixture-private-detail')
+        if scenario == "rollover" and args[4] == "1798416000":
+            print('INFO rusty_transmission_web::proxy: rpc proxy request method=POST path="/transmission/rpc" status=200 latency_ms=1')
         sys.exit(int(scenario in {"web-partial", "rollover-logs-failed"}))
     if verb == "stop":
         assert args == ["stop", "--time", "60", "rusty-transmission"]
@@ -223,6 +226,8 @@ class TestTowerScripts(unittest.TestCase):
         self.assertEqual(self.web_snapshot.read_text(), raw)
 
     def test_web_finalizes_the_previous_utc_day_at_rollover(self) -> None:
+        self.assertEqual(self.script("tower-collect-web.sh").returncode, 0)
+        prior = json.loads(self.web_snapshot.read_text())
         self.env["MOCK_SCENARIO"] = "rollover"
         proc = self.script("tower-collect-web.sh")
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -231,13 +236,26 @@ class TestTowerScripts(unittest.TestCase):
             ["logs", "2026-12-28T00:00:00Z", "1798416300"],
         ])
         raw = self.web_snapshot.read_text()
-        self.assertEqual(json.loads(raw)["captured_unix_s"], 1798416300)
-        self.assertTrue(self.web_snapshot.with_name("2026-12-28.json").is_file())
+        self.assertEqual(json.loads(raw), {**prior, "requests_total": 3})
+        today = json.loads(self.web_snapshot.with_name("2026-12-28.json").read_text())
+        self.assertEqual(today["captured_unix_s"], 1798416300)
+        self.assertIs(today["healthy"], False)
 
         self.env["MOCK_SCENARIO"] = "rollover-logs-failed"
         self.assertEqual(self.script("tower-collect-web.sh").returncode, 0)
         self.assertEqual(self.web_snapshot.read_text(), raw)
         self.assertIsNone(json.loads(self.web_snapshot.with_name("2026-12-28.json").read_text())["requests_total"])
+
+    def test_web_rollover_without_prior_probe_finalizes_logs_only(self) -> None:
+        self.env["MOCK_SCENARIO"] = "rollover"
+        proc = self.script("tower-collect-web.sh")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(json.loads(self.web_snapshot.read_text()), {
+            "schema_version": 1, "collector": "tower-web-v1", "utc_date": "2026-12-27",
+            "captured_unix_s": None, "running": None, "healthy": None,
+            "docker_restart_count": None, "uptime_s": None, "revision": None,
+            "requests_total": 3, "status_502": 1,
+        })
 
     def test_deploy_check_matches_unraid_template_and_rejects_unset_timeout(self) -> None:
         template = ET.parse(TELEMETRY.parent / "unraid" / "rusty-transmission.xml")
@@ -266,7 +284,6 @@ class TestTowerScripts(unittest.TestCase):
         self.assertEqual(relevant, [
             ["challenge", "torrent_stop"], ["rpc", "torrent_stop"],
             ["rpc", "session_stats"], ["sleep", "1"],
-            ["rpc", "session_stats"], ["rpc", "torrent_get"], ["sleep", "15"],
             ["rpc", "session_stats"], ["rpc", "torrent_get"], ["prestop"],
             ["rpc", "session_stats"], ["rpc", "torrent_get"], ["container-stop", "rusty-transmission"],
             ["recreate", "rusty-vpn-sidecar"], ["health", "rusty-vpn-sidecar"],
@@ -280,7 +297,8 @@ class TestTowerScripts(unittest.TestCase):
             ("rejected-stop", "RPC rejected"),
             ("invalid-count", "invalid active_torrent_count"),
             ("active-timeout", "timed out|before the timeout"),
-            ("reactivated", "announce grace"),
+            ("reactivated", "became active before container stop"),
+            ("hidden-retry", "cannot verify stopped announce completion"),
             ("prestop-failed", "pre-stop telemetry failed"),
         ):
             with self.subTest(scenario=scenario):

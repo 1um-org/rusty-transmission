@@ -53,7 +53,8 @@ if [[ "$mode" != apply ]]; then
   cat <<PLAN
 Dry run
 1. Stop all torrents via local Transmission RPC.
-2. Within ${wait_seconds}s, confirm zero active torrents and all statuses stopped after a 15s announce grace.
+2. Within ${wait_seconds}s, confirm zero active torrents and all statuses stopped.
+   Abort if any torrent has trackers because RPC cannot confirm stopped announce completion.
 3. Capture a pre-stop snapshot, recheck the drain, then stop $daemon with 60s grace.
 4. Recreate $vpn and wait until healthy.
 5. Recreate $daemon and verify its 60s stop timeout.
@@ -140,14 +141,18 @@ active_count() {
 all_stopped() {
   active_count "$1"
   [[ "$active" == 0 ]] || return 1
-  rpc '{"jsonrpc":"2.0","id":1,"method":"torrent_get","params":{"fields":["status"]}}' "$1"
+  rpc '{"jsonrpc":"2.0","id":1,"method":"torrent_get","params":{"fields":["status","tracker_stats"]}}' "$1"
   local stopped
   stopped="$(jq -r '
-    if (.torrents | type) == "array" and all(.torrents[]; (.status | type) == "number")
+    if (.torrents | type) == "array" and all(.torrents[]; (.status | type) == "number"
+        and (.tracker_stats | type) == "array")
     then all(.torrents[]; .status == 0)
-    else error("invalid torrent statuses") end
-  ' <<< "$rpc_result" 2>/dev/null)" || fail "invalid torrent statuses"
-  [[ "$stopped" == true ]]
+    else error("invalid torrent status or tracker data") end
+  ' <<< "$rpc_result" 2>/dev/null)" || fail "invalid torrent status or tracker data"
+  [[ "$stopped" == true ]] || return 1
+  # Inactive tracker rows hide queued stopped retries, so their state cannot prove a drain.
+  jq -e 'all(.torrents[]; .tracker_stats == [])' <<< "$rpc_result" >/dev/null ||
+    fail "cannot verify stopped announce completion for tracker-backed torrents via RPC"
 }
 
 container_id() {
@@ -177,10 +182,6 @@ while ! all_stopped "$deadline"; do
   sleep 1
 done
 
-# Give asynchronous stopped announces a chance to flush, then check again.
-(( SECONDS + 15 < deadline )) || fail "drain timeout leaves insufficient time for the announce grace"
-sleep 15
-all_stopped "$deadline" || fail "torrents became active during the announce grace"
 /bin/bash "$prestop" --mode prestop 9>&- >/dev/null 2>&1 || fail "pre-stop telemetry failed"
 all_stopped "$(( SECONDS + 10 ))" || fail "torrents became active before container stop"
 unset rpc_credentials session_id rpc_result
