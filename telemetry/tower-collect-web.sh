@@ -10,6 +10,17 @@ if [[ ! "$port" =~ ^[1-9][0-9]{0,4}$ ]] || (( port > 65535 )); then
   exit 2
 fi
 
+if [[ "$root" == /mnt/user || "$root" == /mnt/user/* ]]; then
+  if ! { mountpoint -q /mnt/user && [[ -d /mnt/user/appdata ]]; }; then
+    echo "ERROR: /mnt/user must be mounted with appdata available" >&2
+    exit 1
+  fi
+fi
+
+exec 9>"${TOWER_WEB_LOCK:-/var/lock/rusty-web-telemetry.lock}"
+flock -n 9 || exit 0
+mkdir -p "$root"
+
 container=rusty-transmission-web
 inspect='{{.State.Running}}|{{.State.StartedAt}}|{{.RestartCount}}|{{index .Config.Labels "org.opencontainers.image.revision"}}'
 if ! metadata="$(timeout 10 docker inspect --format "$inspect" "$container" 2>/dev/null)"; then
@@ -56,7 +67,6 @@ write_day() (
     return 0  # Keep yesterday's last successful capture when log finalization fails.
   fi
 
-  mkdir -p "$root"
   staged="$(mktemp "$root/.web.XXXXXX")"
   trap 'if [[ -f "$staged" ]]; then unlink "$staged"; fi' EXIT
   if (( window_end == day_start + 86400 )); then

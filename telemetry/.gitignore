@@ -4,3 +4,4 @@
 /.telemetry-rejected/
 /.missing-days-alerted.json
 /.telemetry.netrc
+__pycache__/

@@ -11,7 +11,7 @@ fail() {
 
 usage() {
   cat <<'USAGE'
-Usage: tower-safe-recreate.sh [--dry-run | --apply --recreate /absolute/command]
+Usage: tower-safe-recreate.sh [--dry-run | --apply --recreate /absolute/bash-script]
                               [--timeout SECONDS] [--rpc-port PORT]
                               [--prestop /absolute/collector]
 Dry run is the default. Apply prompts for local Transmission RPC credentials.
@@ -63,8 +63,8 @@ PLAN
   exit 0
 fi
 
-[[ "$recreate" == /* && -f "$recreate" && -x "$recreate" ]] ||
-  fail "supply an executable absolute recreate path"
+[[ "$recreate" == /* && -f "$recreate" ]] ||
+  fail "supply an absolute path to a recreate Bash script"
 [[ "$prestop" == /* && -f "$prestop" ]] ||
   fail "supply an absolute path to a pre-stop script"
 script_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -164,7 +164,7 @@ container_id() {
 
 recreate_one() {
   local name="$1" prior_id="$2" new_id
-  "$recreate" "$name" 9>&- >/dev/null 2>&1 || fail "recreate command failed for $name"
+  /bin/bash "$recreate" "$name" 9>&- >/dev/null 2>&1 || fail "recreate command failed for $name"
   new_id="$(container_id "$name")" || fail "cannot verify recreation of $name"
   [[ "$new_id" != "$prior_id" ]] || fail "container was not replaced: $name"
   [[ "$(docker inspect --format '{{.State.Running}}' "$name" 2>/dev/null)" == true ]] ||

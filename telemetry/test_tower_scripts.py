@@ -114,6 +114,13 @@ elif command == "docker":
 elif command == "date":
     assert args == ["-u", "+%s"]
     print("1798416300" if scenario in {"rollover", "rollover-logs-failed"} else "1798372800")
+elif command == "mountpoint":
+    assert args == ["-q", "/mnt/user"]
+    record("mountpoint")
+    sys.exit(1)
+elif command == "mkdir":
+    record("mkdir", *args)
+    sys.exit(99)
 elif command == "flock":
     assert args == ["-n", "9"]
     sys.exit(int(scenario == "locked"))
@@ -130,7 +137,7 @@ elif command == "prestop":
     assert args == ["--mode", "prestop"]
     record("prestop")
     sys.exit(int(scenario == "prestop-failed"))
-elif command == "recreate":
+elif command == "recreate-fixture":
     record("recreate", *args)
     if scenario == "sidecar-failed":
         assert args == ["rusty-vpn-sidecar"]
@@ -144,8 +151,14 @@ def mock_tower_commands(root: Path) -> dict[str, str]:
     mock = root / "fixture-command"
     mock.write_text(f"#!{sys.executable}\n" + MOCK, encoding="utf-8")
     mock.chmod(0o755)
-    for name in ("docker", "curl", "date", "flock", "sleep", "timeout", "recreate", "ssh", "rsync"):
+    for name in ("docker", "curl", "date", "flock", "sleep", "timeout", "recreate-fixture", "ssh", "rsync", "mountpoint"):
         (root / name).symlink_to(mock)
+    recreate = root / "recreate"
+    recreate.write_text(
+        f'exec {shlex.quote(str(root / "recreate-fixture"))} "$@"\n',
+        encoding="utf-8",
+    )
+    recreate.chmod(0o644)
     prestop_fixture = root / "hooks" / "prestop"
     prestop_fixture.parent.mkdir()
     prestop_fixture.symlink_to(mock)
@@ -154,6 +167,7 @@ def mock_tower_commands(root: Path) -> dict[str, str]:
     prestop.chmod(0o644)
     return {
         "PATH": f"{root}:/usr/bin:/bin",
+        "TOWER_WEB_LOCK": str(root / "web.lock"),
         "TOWER_WEB_DIR": str(root / "web"),
         "MOCK_JOURNAL": str(root / "calls.jsonl"),
         "RT_RECREATE_LOCK": str(root / "recreate.lock"),
@@ -193,6 +207,22 @@ class TestTowerScripts(unittest.TestCase):
     @property
     def web_snapshot(self) -> Path:
         return self.root / "web" / "2026-12-27.json"
+
+    def test_web_unmounted_share_is_rejected_before_any_writes(self) -> None:
+        del self.env["TOWER_WEB_DIR"]
+        (self.root / "mkdir").symlink_to(self.root / "fixture-command")
+        proc = self.script("tower-collect-web.sh")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("/mnt/user must be mounted", proc.stderr)
+        self.assertEqual(self.calls(), [["mountpoint"]])
+        self.assertFalse(Path(self.env["TOWER_WEB_LOCK"]).exists())
+
+    def test_web_lock_contention_skips_collection(self) -> None:
+        self.env["MOCK_SCENARIO"] = "locked"
+        proc = self.script("tower-collect-web.sh")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.calls(), [])
+        self.assertFalse(self.web_snapshot.parent.exists())
 
     def test_web_snapshot_contains_only_safe_aggregates(self) -> None:
         proc = self.script("tower-collect-web.sh")
