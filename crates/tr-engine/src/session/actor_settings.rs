@@ -95,15 +95,15 @@ impl SessionActor {
         let options = self.udp_options();
         let ssrf = self.ssrf_policy().ok();
         let mut jobs = BTreeMap::<_, Vec<_>>::new();
-        // A tier yields one retiring tracker per tick: settle it to reach the next one.
-        let mut retiring = true;
-        while std::mem::take(&mut retiring) {
-            for due in self.network.discovery.announcer.tick(now).announces {
+        // Ticks are budgeted and a tier yields one retiring tracker at a time: drain them all.
+        loop {
+            let announces = self.network.discovery.announcer.tick(now).announces;
+            if announces.is_empty() {
+                break;
+            }
+            for due in announces {
                 if due.event != AnnounceEvent::Stopped {
                     continue;
-                }
-                if due.retired.is_some() {
-                    retiring = true;
                 }
                 let request = self.announce_request(&due);
                 if due.retired.is_some() {
@@ -209,11 +209,15 @@ impl StoppedAnnouncements {
         mut udp: UdpIngressReceiver,
     ) {
         let _ = tokio::time::timeout(std::time::Duration::from_secs(2), async {
-            for hash in active {
-                let Some(jobs) = self.jobs.remove(&hash) else {
-                    continue;
-                };
-                for job in jobs {
+            // Every torrent's first stop goes before anyone's extra ones.
+            let mut ordered: Vec<_> = active
+                .iter()
+                .filter_map(|hash| self.jobs.remove(hash))
+                .flat_map(|jobs| jobs.into_iter().enumerate())
+                .collect();
+            ordered.sort_by_key(|&(round, _)| round);
+            {
+                for (_, job) in ordered {
                     let secs = std::time::Duration::from_secs(1);
                     match job {
                         StopJob::Http(job) => {

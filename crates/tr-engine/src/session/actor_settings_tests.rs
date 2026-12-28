@@ -286,6 +286,7 @@ async fn retired_tracker_peers_are_not_ingested() -> R {
 #[tokio::test(start_paused = true)]
 async fn superseded_http_announce_is_not_sent() -> R {
     let (mut actor, _tmp, _, hash) = seeded("superseded-http")?;
+    actor.network.port = Some(tr_codec::Port::new(51413)?);
     let list = AnnounceList::from_tiers(&[vec!["http://a.example/announce".into()]]);
     let ann = &mut actor.network.discovery.announcer;
     *ann = crate::discovery::announcer::Announcer::new(false);
