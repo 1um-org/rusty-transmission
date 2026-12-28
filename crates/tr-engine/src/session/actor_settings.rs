@@ -1,6 +1,6 @@
 //! Validate live configuration off the actor and commit compatible settings.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use http::HeaderMap;
 use tokio::time::Instant;
@@ -97,22 +97,23 @@ impl SessionActor {
         let ssrf = self.ssrf_policy().ok();
         let mut jobs = BTreeMap::<_, Vec<_>>::new();
         let mut retiring = BTreeSet::new();
-        // Ticks are budgeted and a tier yields one retiring tracker at a time. Each round takes
-        // every due tier once, so all first stops are built before anyone's extra ones.
+        // Ticks are budgeted and a tier yields one retiring tracker at a time. A torrent's first
+        // stop is built as soon as it is due; extra ones wait until no first stop is left.
+        let mut started = BTreeSet::new();
+        let mut extras = VecDeque::new();
         while Instant::now() < until {
-            let mut round = Vec::new();
-            while Instant::now() <= until {
-                let mut due = self.network.discovery.announcer.tick(now).announces;
-                if due.is_empty() {
+            let due = self.network.discovery.announcer.tick(now).announces;
+            let batch = if due.is_empty() {
+                let Some(extra) = extras.pop_front() else {
                     break;
-                }
-                due.retain(|due| due.event == AnnounceEvent::Stopped);
-                round.append(&mut due);
-            }
-            if round.is_empty() {
-                break;
-            }
-            for due in first_stops_first(round) {
+                };
+                vec![extra]
+            } else {
+                let (first, more) = split_first_stops(due, &mut started);
+                extras.extend(more);
+                first
+            };
+            for due in batch {
                 if Instant::now() >= until {
                     break;
                 }
@@ -201,15 +202,14 @@ impl SessionActor {
     }
 }
 
-/// Orders a round so that every torrent's first tier comes before anyone's second.
-fn first_stops_first(mut round: Vec<DueAnnounce>) -> Vec<DueAnnounce> {
-    let mut seen = BTreeMap::<InfoHash, usize>::new();
-    round.sort_by_cached_key(|due| {
-        let rank = seen.entry(due.tier.info_hash).or_default();
-        *rank += 1;
-        *rank
-    });
-    round
+/// Splits a tick's stops into each torrent's first one and the rest, across ticks.
+fn split_first_stops(
+    due: Vec<DueAnnounce>,
+    started: &mut BTreeSet<InfoHash>,
+) -> (Vec<DueAnnounce>, Vec<DueAnnounce>) {
+    due.into_iter()
+        .filter(|due| due.event == AnnounceEvent::Stopped)
+        .partition(|due| started.insert(due.tier.info_hash))
 }
 
 enum StopJob {

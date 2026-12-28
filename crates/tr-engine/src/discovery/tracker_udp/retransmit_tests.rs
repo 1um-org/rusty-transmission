@@ -205,3 +205,25 @@ fn concurrent_connects_coalesce_and_share_reply_or_expiry() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn cancelling_the_leader_keeps_the_shared_connect_repeat() -> TestResult {
+    let ((tx, mut rx), now) = (UdpTx::channel(), Instant::now());
+    let mut tracker = UdpTracker::default();
+    begin(&mut tracker, &tx, now)?;
+    let first = rx.try_recv()?;
+    let leader = *tracker.pending.keys().next().ok_or("leader")?;
+    let options = UdpOptions {
+        family: FamilyPolicy::DualStack,
+        profile: PrivacyProfile::UpstreamCompat,
+        proxied: false,
+        now,
+    };
+    let request = TrackerRequest::Scrape(vec![InfoHash::from_bytes([2; 20])]);
+    let mut rng = RngMode::Seeded(9);
+    tracker.begin(&tx, &mut rng, first.destination, request, options)?;
+    assert!(tracker.cancel_connecting(leader));
+    tracker.retransmit(&tx, now + CONNECT_RETRANSMIT);
+    assert_eq!(rx.try_recv()?.payload, first.payload);
+    Ok(())
+}

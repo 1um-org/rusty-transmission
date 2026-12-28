@@ -59,11 +59,21 @@ impl super::UdpTracker {
 
     /// Forgets a request still waiting for its Connect reply, so it is never sent.
     pub(crate) fn cancel_connecting(&mut self, transaction: u32) -> bool {
-        let connecting = self
-            .pending
-            .get(&transaction)
-            .is_some_and(|p| p.connect_transaction.is_some());
-        connecting && self.pending.remove(&transaction).is_some()
+        let waiting = |p: &Pending| p.connect_transaction;
+        let Some(connect) = self.pending.get(&transaction).and_then(waiting) else {
+            return false;
+        };
+        // A shared Connect keeps its one repeat: hand it to another waiter.
+        if let Some(gone) = self.pending.remove(&transaction)
+            && gone.retransmit_at.is_some()
+            && let Some(heir) = self
+                .pending
+                .values_mut()
+                .find(|p| p.destination == gone.destination && waiting(p) == Some(connect))
+        {
+            heir.retransmit_at = gone.retransmit_at;
+        }
+        true
     }
 
     // Count each expired endpoint attempt, including those recovered by fallback.

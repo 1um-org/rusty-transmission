@@ -4,6 +4,7 @@ use tr_codec::InfoHash;
 use tr_codec::metainfo::{AnnounceList, MagnetMetainfo};
 
 use super::*;
+use crate::session::actor::actor_discovery::{Dispatched, TrackerJob};
 use crate::session::actor::actor_metadata::{
     MetadataDiskDone, MetadataInstallDone, MetadataKey, MetadataResult,
 };
@@ -63,6 +64,37 @@ async fn magnet_turning_private_stops_the_old_identity_first() -> TestResult {
         assert_eq!(private, a.identity.of(started.tier.info_hash));
         assert_eq!(shaken(&mut a, PRIVATE)?, private.0);
     }
+    Ok(())
+}
+
+/// A UDP Connect still pending at promotion must never be followed by the old identity.
+#[tokio::test(flavor = "current_thread")]
+async fn promotion_cancels_an_announce_still_connecting() -> TestResult {
+    let root = Root::new("connecting");
+    let mut a = boot(&root.0, &ManualClock::new(1_000_000), 7)?;
+    let id = add(&mut a, PRIVATE, None)?;
+    a.register_torrents();
+    let (tx, mut rx) = crate::net::udp_mux::UdpTx::channel();
+    a.network.udp.tx = tx;
+    let list = one_tier(&["udp://8.8.8.8:80/announce"]);
+    let hash = InfoHash::from_bytes([PRIVATE; 20]);
+    let now = a.inbox.seams.clock.now_unix();
+    let ann = &mut a.network.discovery.announcer;
+    *ann = crate::discovery::announcer::Announcer::new(false);
+    ann.register(hash, &list, now);
+    ann.queue_event(hash, AnnounceEvent::Started, now);
+    let old = due(&mut a).pop().ok_or("magnet started")?;
+    a.dispatch_tracker(TrackerJob::Announce(old, Dispatched::pending()));
+    let connect = rx.try_recv()?.payload;
+
+    install_private(&mut a, id, list)?;
+    let mut reply = vec![0u8; 4];
+    reply.extend_from_slice(connect.get(12..16).ok_or("tid")?);
+    reply.extend_from_slice(&[1; 8]);
+    let udp = &mut a.network.discovery.udp_tracker;
+    let source = "8.8.8.8:80".parse()?;
+    udp.receive(&a.network.udp.tx, source, &reply, std::time::Instant::now());
+    assert!(rx.try_recv().is_err(), "the superseded Started was sent");
     Ok(())
 }
 

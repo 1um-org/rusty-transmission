@@ -192,6 +192,8 @@ impl Tier {
         if closing {
             // The final tick has one slot per tier and a shared shutdown deadline.
             self.scrape_at = None;
+            // Shutdown ticks one frozen instant, so a deferred `stopped` must already be due.
+            self.announce_at = 0;
             self.events.retain(|event| *event == AnnounceEvent::Stopped);
         }
     }
