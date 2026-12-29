@@ -6,11 +6,12 @@ use http::StatusCode;
 use serde_json::{Map, Value, json};
 use tr_codec::compat::{Style, convert_incoming, convert_outgoing};
 use tr_codec::rpc_types::{RpcErrorCode, RpcMethod, RpcMethodSpec};
-use tr_engine::{EngineHandle, TorrentGetReq};
+use tr_engine::TorrentGetReq;
 
 use crate::rpc::gate::Gate;
 use crate::rpc::prescan::{MAX_BATCH, prescan};
-use crate::rpc::{MethodCtx, RpcError, codec, methods, torrent_get_reply};
+use crate::rpc::torrent_get_reply::{self, ChunkSource};
+use crate::rpc::{MethodCtx, RpcError, codec, methods};
 
 struct Call {
     style: Style,
@@ -127,7 +128,10 @@ async fn dispatch(
         gate.record_method(method_index(method));
         if method == RpcMethod::TorrentGet {
             let req = methods::torrent_get_request(params)?;
-            return Ok(MethodResult::TorrentGet(ctx.engine.clone(), req));
+            return Ok(MethodResult::TorrentGet(
+                ChunkSource::Engine(ctx.engine.clone()),
+                req,
+            ));
         }
         let mut value = methods::dispatch(ctx, method, params).await?;
         if method == RpcMethod::SessionGet
@@ -173,7 +177,7 @@ pub(super) const fn method_index(method: RpcMethod) -> usize {
 
 pub(super) enum MethodResult {
     Value(Value),
-    TorrentGet(EngineHandle, TorrentGetReq),
+    TorrentGet(ChunkSource, TorrentGetReq),
 }
 
 #[cfg(test)]
@@ -296,9 +300,9 @@ where
             serde_json::to_writer(out, &success_envelope(call.style, id, result))?;
             Ok(StatusCode::OK)
         }
-        Ok(MethodResult::TorrentGet(engine, req)) => {
+        Ok(MethodResult::TorrentGet(source, req)) => {
             let checkpoint = out.len();
-            match torrent_get_reply::encode(out, &engine, req, call.style, &id).await {
+            match torrent_get_reply::encode(out, source, req, call.style, &id).await {
                 Ok(()) => Ok(StatusCode::OK),
                 Err(torrent_get_reply::EncodeError::Engine(error)) => {
                     out.truncate(checkpoint);

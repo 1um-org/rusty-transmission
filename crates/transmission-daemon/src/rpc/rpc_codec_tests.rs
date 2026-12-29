@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use bytes::Bytes;
 use http::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_LENGTH};
 use http::{HeaderMap, HeaderValue, Request, StatusCode};
@@ -7,11 +5,9 @@ use http_body_util::{BodyExt as _, Full};
 use serde_json::{Value, json};
 use tr_codec::compat::{Style, convert_outgoing};
 use tr_codec::rpc_types::{RpcErrorCode, RpcMethod};
-use tr_engine::session::EngineCommand;
-use tr_engine::torrent::TorrentId;
-use tr_engine::view::{TorrentGetMode, TorrentGetPage};
-use tr_engine::{EngineHandle, EngineHandleError};
+use tr_engine::{EngineHandleError, TorrentGetChunk};
 
+use crate::rpc::torrent_get_reply::ChunkSource;
 use crate::rpc::{HttpFailure, RpcError, codec, dispatch, methods};
 
 use super::TestResult;
@@ -138,7 +134,6 @@ async fn paged_torrent_replies_match_accumulated_json_and_gzip() -> TestResult {
         (Style::Tr5, true),
     ] {
         for gzip in [false, true] {
-            let (engine, mut commands) = EngineHandle::channel();
             let id = if style == Style::Tr4 {
                 json!(-42)
             } else {
@@ -180,47 +175,36 @@ async fn paged_torrent_replies_match_accumulated_json_and_gzip() -> TestResult {
             } else {
                 plain
             };
-            let actor = async {
-                for page in [
-                    TorrentGetPage {
-                        fields: fields.map(str::to_owned).into(),
-                        rows: vec![row.clone(); 32],
-                        removed: vec![99],
-                        rest: (33..=65).map(TorrentId).collect(),
-                    },
-                    TorrentGetPage {
-                        fields: Vec::new(),
-                        rows: Vec::new(),
-                        removed: Vec::new(),
-                        rest: Vec::new(),
-                    },
-                    TorrentGetPage {
-                        fields: Vec::new(),
-                        rows: vec![row],
-                        removed: Vec::new(),
-                        rest: Vec::new(),
-                    },
-                ] {
-                    let Some((_, EngineCommand::TorrentGet(_, _, reply))) = commands.recv().await
-                    else {
-                        return Err("missing page request");
-                    };
-                    reply.send(Ok(page)).map_err(|_| "dropped page")?;
-                }
-                Ok(())
-            };
-            let dispatch = dispatch::dispatch_with_result(&request, gzip, |_, params| {
-                let engine = engine.clone();
+            let mut first_rows = Vec::new();
+            if table {
+                first_rows.push(json!(fields));
+            }
+            first_rows.extend(std::iter::repeat_n(row.clone(), 32));
+            let mut chunks = Some(vec![
+                Ok(TorrentGetChunk {
+                    rows: first_rows,
+                    removed: Some(vec![99]),
+                }),
+                Ok(TorrentGetChunk::default()),
+                Ok(TorrentGetChunk {
+                    rows: vec![row],
+                    removed: None,
+                }),
+            ]);
+            let response = dispatch::dispatch_with_result(&request, gzip, |_, params| {
+                let chunks = chunks.take();
                 async {
                     let req = methods::torrent_get_request(params)?;
-                    Ok(dispatch::MethodResult::TorrentGet(engine, req))
+                    assert_eq!(req.ids, tr_engine::TorrentGetIds::RecentlyActive);
+                    let chunks =
+                        chunks.ok_or_else(|| RpcError::new(RpcErrorCode::InternalError))?;
+                    Ok(dispatch::MethodResult::TorrentGet(
+                        ChunkSource::Fixture(chunks),
+                        req,
+                    ))
                 }
-            });
-            let (response, fed) = tokio::time::timeout(Duration::from_secs(3), async {
-                tokio::join!(dispatch, actor)
             })
-            .await?;
-            fed?;
+            .await;
             assert_eq!(response.status(), StatusCode::OK);
             assert_eq!(response.headers().contains_key(CONTENT_ENCODING), gzip);
             let actual = response.into_body().collect().await?.to_bytes();
@@ -239,48 +223,26 @@ async fn failed_later_page_replaces_only_its_batch_member() -> TestResult {
         {"jsonrpc":"2.0","method":"torrent_stop"},
         {"jsonrpc":"2.0","id":"last","method":"session_get"}
     ]"#;
-    let (engine, mut commands) = EngineHandle::channel();
-    let actor = async {
-        let Some((_, EngineCommand::TorrentGet(_, TorrentGetMode::First, first))) =
-            commands.recv().await
-        else {
-            return Err("missing first page");
-        };
-        first
-            .send(Ok(TorrentGetPage {
-                fields: vec!["id".into()],
-                rows: vec![json!({"id":1})],
-                removed: Vec::new(),
-                rest: vec![TorrentId(2)],
-            }))
-            .map_err(|_| "dropped page")?;
-        let Some((_, EngineCommand::TorrentGet(_, TorrentGetMode::Rows(ids), next))) =
-            commands.recv().await
-        else {
-            return Err("missing later page");
-        };
-        assert_eq!(ids, [TorrentId(2)]);
-        drop(next);
-        Ok(())
-    };
     let mut calls = Vec::new();
-    let dispatch = dispatch::dispatch_with_result(request, false, |method, params| {
+    let response = dispatch::dispatch_with_result(request, false, |method, params| {
         calls.push(method);
-        let engine = engine.clone();
         async move {
             if method == RpcMethod::TorrentGet {
                 let req = methods::torrent_get_request(params)?;
-                Ok(dispatch::MethodResult::TorrentGet(engine, req))
+                let source = ChunkSource::Fixture(vec![
+                    Ok(TorrentGetChunk {
+                        rows: vec![json!({"id":1})],
+                        removed: None,
+                    }),
+                    Err(EngineHandleError::Closed.into()),
+                ]);
+                Ok(dispatch::MethodResult::TorrentGet(source, req))
             } else {
                 Ok(dispatch::MethodResult::Value(json!({"ok":true})))
             }
         }
-    });
-    let (response, fed) = tokio::time::timeout(Duration::from_secs(3), async {
-        tokio::join!(dispatch, actor)
     })
-    .await?;
-    fed?;
+    .await;
     assert_eq!(
         calls,
         [

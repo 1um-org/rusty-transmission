@@ -2,10 +2,35 @@
 
 use serde_json::{Map, Value};
 use tr_codec::compat::Style;
-use tr_engine::view::TorrentGetChunk;
-use tr_engine::{EngineError, EngineHandle, TorrentGetFormat, TorrentGetReq};
+use tr_engine::{EngineError, EngineHandle, TorrentGetChunk, TorrentGetFormat, TorrentGetReq};
 
 use super::dispatch::success_envelope;
+
+pub(super) enum ChunkSource {
+    Engine(EngineHandle),
+    #[cfg(test)]
+    Fixture(Vec<Result<TorrentGetChunk, EngineError>>),
+}
+
+impl ChunkSource {
+    async fn visit(
+        self,
+        req: TorrentGetReq,
+        visit: impl FnMut(TorrentGetChunk) -> Result<(), EncodeError>,
+    ) -> Result<(), EncodeError> {
+        match self {
+            Self::Engine(engine) => engine.torrent_get_chunks(req, visit).await,
+            #[cfg(test)]
+            Self::Fixture(chunks) => {
+                let mut visit = visit;
+                for chunk in chunks {
+                    visit(chunk?)?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
 
 pub(super) enum EncodeError {
     Engine(EngineError),
@@ -26,7 +51,7 @@ impl From<serde_json::Error> for EncodeError {
 
 pub(super) async fn encode(
     out: &mut Vec<u8>,
-    engine: &EngineHandle,
+    source: ChunkSource,
     req: TorrentGetReq,
     style: Style,
     id: &Value,
@@ -45,8 +70,8 @@ pub(super) async fn encode(
     let mut first = true;
     let mut has_rows = false;
     let mut legacy_header = None;
-    engine
-        .torrent_get_chunks(req, |chunk: TorrentGetChunk| {
+    source
+        .visit(req, |chunk| {
             if first {
                 if let Some(removed) = chunk.removed {
                     out.extend_from_slice(br#""removed":"#);
