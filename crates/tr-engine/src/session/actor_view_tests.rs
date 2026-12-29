@@ -274,6 +274,56 @@ async fn torrent_get_sends_explicit_ids_with_the_first_page_only() -> TestResult
     Ok(())
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn chunk_visitor_stops_after_an_error_or_cancelled_request() -> TestResult {
+    let request = req(TorrentGetIds::All);
+    let (handle, mut commands) = crate::session::EngineHandle::channel();
+    let serve_first = |reply: crate::session::Reply<TorrentGetPage>| {
+        reply.send(Ok(TorrentGetPage {
+            fields: vec!["id".into()],
+            rows: vec![Value::from(vec![1])],
+            removed: Vec::new(),
+            rest: vec![TorrentId(33)],
+        }))
+    };
+    let engine = async {
+        let Some((_, crate::session::EngineCommand::TorrentGet(_, TorrentGetMode::First, reply))) =
+            commands.recv().await
+        else {
+            return Err("missing first page");
+        };
+        serve_first(reply).map_err(|_| "dropped page")
+    };
+    let visit = handle.torrent_get_chunks(request.clone(), |chunk| {
+        assert_eq!(chunk.rows.len(), 2);
+        Err(crate::EngineError::from(crate::EngineHandleError::Busy))
+    });
+    let (visit, sent) = tokio::join!(visit, engine);
+    sent?;
+    assert!(visit.is_err());
+    assert!(matches!(
+        commands.try_recv(),
+        Err(mpsc::error::TryRecvError::Empty)
+    ));
+
+    let mut visit =
+        Box::pin(handle.torrent_get_chunks(request, |_| Ok::<(), crate::EngineError>(())));
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(std::future::Future::poll(visit.as_mut(), &mut context).is_pending());
+    let Some((_, crate::session::EngineCommand::TorrentGet(_, TorrentGetMode::First, reply))) =
+        commands.recv().await
+    else {
+        return Err("missing cancelled request".into());
+    };
+    drop(visit);
+    assert!(serve_first(reply).is_err());
+    assert!(matches!(
+        commands.try_recv(),
+        Err(mpsc::error::TryRecvError::Empty)
+    ));
+    Ok(())
+}
+
 #[test]
 fn missing_bytes_handles_partial_complete_and_short_last_block() -> TestResult {
     let mut t = Torrent::from_metainfo(TorrentId(1), meta(1, &[40_000], 32_768))?;

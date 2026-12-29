@@ -6,10 +6,11 @@ use http::StatusCode;
 use serde_json::{Map, Value, json};
 use tr_codec::compat::{Style, convert_incoming, convert_outgoing};
 use tr_codec::rpc_types::{RpcErrorCode, RpcMethod, RpcMethodSpec};
+use tr_engine::{EngineHandle, TorrentGetReq};
 
 use crate::rpc::gate::Gate;
 use crate::rpc::prescan::{MAX_BATCH, prescan};
-use crate::rpc::{MethodCtx, RpcError, codec, methods};
+use crate::rpc::{MethodCtx, RpcError, codec, methods, torrent_get_reply};
 
 struct Call {
     style: Style,
@@ -24,6 +25,13 @@ struct Reply {
 }
 
 impl Reply {
+    fn encode(self, out: &mut Vec<u8>) -> serde_json::Result<StatusCode> {
+        if let Some(envelope) = self.envelope {
+            serde_json::to_writer(out, &envelope)?;
+        }
+        Ok(self.status)
+    }
+
     fn error(style: Style, id: Value, error: RpcError) -> Self {
         let status = error.status();
         let mut envelope = json!({"jsonrpc": "2.0", "error": error.into_object(), "id": id});
@@ -117,6 +125,10 @@ async fn dispatch(
     }
     dispatch_parsed(parsed, gzip, |method, params| async move {
         gate.record_method(method_index(method));
+        if method == RpcMethod::TorrentGet {
+            let req = methods::torrent_get_request(params)?;
+            return Ok(MethodResult::TorrentGet(ctx.engine.clone(), req));
+        }
         let mut value = methods::dispatch(ctx, method, params).await?;
         if method == RpcMethod::SessionGet
             && let Some(token) = session
@@ -124,7 +136,7 @@ async fn dispatch(
         {
             *field = token.into();
         }
-        Ok(value)
+        Ok(MethodResult::Value(value))
     })
     .await
 }
@@ -159,21 +171,14 @@ pub(super) const fn method_index(method: RpcMethod) -> usize {
     }
 }
 
+pub(super) enum MethodResult {
+    Value(Value),
+    TorrentGet(EngineHandle, TorrentGetReq),
+}
+
 #[cfg(test)]
 pub(crate) async fn dispatch_with<F, Fut>(
     bytes: &[u8],
-    gzip: bool,
-    execute: F,
-) -> codec::HttpResponse
-where
-    F: FnMut(RpcMethod, Value) -> Fut,
-    Fut: Future<Output = Result<Value, RpcError>>,
-{
-    dispatch_parsed(parse_body(bytes).await, gzip, execute).await
-}
-
-pub(crate) async fn dispatch_parsed<F, Fut>(
-    parsed: Parsed,
     gzip: bool,
     mut execute: F,
 ) -> codec::HttpResponse
@@ -181,81 +186,142 @@ where
     F: FnMut(RpcMethod, Value) -> Fut,
     Fut: Future<Output = Result<Value, RpcError>>,
 {
-    let reply = match parsed {
-        Err(Some(detail)) => Reply::invalid(detail),
-        Ok(Value::Array(batch)) if batch.is_empty() => Reply::invalid("batch must not be empty"),
+    dispatch_with_result(bytes, gzip, |method, params| {
+        let result = execute(method, params);
+        async move { result.await.map(MethodResult::Value) }
+    })
+    .await
+}
+
+#[cfg(test)]
+pub(super) async fn dispatch_with_result<F, Fut>(
+    bytes: &[u8],
+    gzip: bool,
+    execute: F,
+) -> codec::HttpResponse
+where
+    F: FnMut(RpcMethod, Value) -> Fut,
+    Fut: Future<Output = Result<MethodResult, RpcError>>,
+{
+    dispatch_parsed(parse_body(bytes).await, gzip, execute).await
+}
+
+async fn dispatch_parsed<F, Fut>(parsed: Parsed, gzip: bool, mut execute: F) -> codec::HttpResponse
+where
+    F: FnMut(RpcMethod, Value) -> Fut,
+    Fut: Future<Output = Result<MethodResult, RpcError>>,
+{
+    let mut out = Vec::new();
+    let status = match parsed {
+        Err(Some(detail)) => Reply::invalid(detail).encode(&mut out),
+        Ok(Value::Array(batch)) if batch.is_empty() => {
+            Reply::invalid("batch must not be empty").encode(&mut out)
+        }
         Ok(Value::Array(batch)) if batch.len() > MAX_BATCH => {
-            Reply::invalid("batch exceeds 256 requests")
+            Reply::invalid("batch exceeds 256 requests").encode(&mut out)
         }
-        Ok(Value::Array(batch)) => {
-            let mut responses = Vec::with_capacity(batch.len());
-            let mut status = StatusCode::OK;
-            for value in batch {
-                let response = invoke(value, true, &mut execute).await;
-                if let Some(envelope) = response.envelope {
-                    if status.is_success() && !response.status.is_success() {
-                        status = response.status;
-                    }
-                    responses.push(envelope);
-                }
-            }
-            if responses.is_empty() {
-                Reply::notification()
-            } else {
-                Reply {
-                    status,
-                    envelope: Some(Value::Array(responses)),
-                }
-            }
-        }
-        Ok(value) => invoke(value, false, &mut execute).await,
+        Ok(Value::Array(batch)) => encode_batch(batch, &mut execute, &mut out).await,
+        Ok(value) => invoke(value, false, &mut execute, &mut out).await,
         Err(None) => Reply::error(
             Style::Tr5,
             Value::Null,
             RpcError::new(RpcErrorCode::ParseError),
-        ),
+        )
+        .encode(&mut out),
     };
-    match reply.envelope {
-        Some(value) => codec::json_response_async(reply.status, value, gzip).await,
-        None => codec::empty(reply.status),
+    match status {
+        Ok(status) if !out.is_empty() => codec::json_bytes_response(status, out, gzip).await,
+        Ok(status) => codec::empty(status),
+        Err(_) => codec::empty(StatusCode::INTERNAL_SERVER_ERROR),
     }
 }
 
-async fn invoke<F, Fut>(value: Value, batch: bool, execute: &mut F) -> Reply
+async fn encode_batch<F, Fut>(
+    batch: Vec<Value>,
+    execute: &mut F,
+    out: &mut Vec<u8>,
+) -> serde_json::Result<StatusCode>
 where
     F: FnMut(RpcMethod, Value) -> Fut,
-    Fut: Future<Output = Result<Value, RpcError>>,
+    Fut: Future<Output = Result<MethodResult, RpcError>>,
+{
+    out.push(b'[');
+    let mut status = StatusCode::OK;
+    for value in batch {
+        let checkpoint = out.len();
+        if checkpoint > 1 {
+            out.push(b',');
+        }
+        let reply_status = invoke(value, true, execute, out).await?;
+        if reply_status == StatusCode::NO_CONTENT {
+            out.truncate(checkpoint);
+        } else if status.is_success() && !reply_status.is_success() {
+            status = reply_status;
+        }
+    }
+    if out.len() == 1 {
+        out.clear();
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        out.push(b']');
+        Ok(status)
+    }
+}
+
+async fn invoke<F, Fut>(
+    value: Value,
+    batch: bool,
+    execute: &mut F,
+    out: &mut Vec<u8>,
+) -> serde_json::Result<StatusCode>
+where
+    F: FnMut(RpcMethod, Value) -> Fut,
+    Fut: Future<Output = Result<MethodResult, RpcError>>,
 {
     let call = match parse_call(value, batch) {
         Ok(call) => call,
-        Err(error) => return error,
+        Err(error) => return error.encode(out),
     };
     let notification = call.style == Style::Tr5 && call.id.is_none();
     if notification && !call.method.has_side_effects {
-        return Reply::notification();
+        return Ok(StatusCode::NO_CONTENT);
     }
     let result = execute(call.method.method, call.params).await;
     if notification {
-        return Reply::notification();
+        return Ok(StatusCode::NO_CONTENT);
     }
     let id = call.id.unwrap_or(Value::Null);
-    let result = match result {
-        Ok(result) => result,
-        Err(error) => return Reply::error(call.style, id, error),
-    };
+    match result {
+        Ok(MethodResult::Value(result)) => {
+            serde_json::to_writer(out, &success_envelope(call.style, id, result))?;
+            Ok(StatusCode::OK)
+        }
+        Ok(MethodResult::TorrentGet(engine, req)) => {
+            let checkpoint = out.len();
+            match torrent_get_reply::encode(out, &engine, req, call.style, &id).await {
+                Ok(()) => Ok(StatusCode::OK),
+                Err(torrent_get_reply::EncodeError::Engine(error)) => {
+                    out.truncate(checkpoint);
+                    Reply::error(call.style, id, error.into()).encode(out)
+                }
+                Err(torrent_get_reply::EncodeError::Json(error)) => Err(error),
+            }
+        }
+        Err(error) => Reply::error(call.style, id, error).encode(out),
+    }
+}
+
+pub(super) fn success_envelope(style: Style, id: Value, result: Value) -> Value {
     // Move the result into the envelope, since json! would rebuild the entire tree.
     let mut envelope = Value::Object(Map::from_iter([
         ("jsonrpc".into(), "2.0".into()),
         ("result".into(), result),
         ("id".into(), id),
     ]));
-    if call.style == Style::Tr4 {
-        convert_outgoing(&mut envelope, call.style);
+    if style == Style::Tr4 {
+        convert_outgoing(&mut envelope, style);
     }
-    Reply {
-        status: StatusCode::OK,
-        envelope: Some(envelope),
-    }
+    envelope
 }
 
 fn parse_call(mut value: Value, batch: bool) -> Result<Call, Reply> {

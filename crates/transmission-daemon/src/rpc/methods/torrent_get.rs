@@ -8,6 +8,16 @@ use tr_engine::{TorrentGetFormat, TorrentGetId, TorrentGetIds, TorrentGetReq};
 use super::{Args, MethodCtx, RpcError, invalid};
 
 pub(super) async fn get(ctx: &MethodCtx, args: Args) -> Result<Value, RpcError> {
+    let result = ctx.engine.torrent_get(request(args)?).await?;
+    let mut response = Args::new();
+    response.insert("torrents".into(), result.torrents);
+    if let Some(removed) = result.removed {
+        response.insert("removed".into(), Value::from(removed));
+    }
+    Ok(Value::Object(response))
+}
+
+pub(super) fn request(args: Args) -> Result<TorrentGetReq, RpcError> {
     let mut seen_fields = BTreeSet::new();
     let fields: Vec<_> = args
         .get("fields")
@@ -26,20 +36,11 @@ pub(super) async fn get(ctx: &MethodCtx, args: Args) -> Result<Value, RpcError> 
         Some("table") => TorrentGetFormat::Table,
         _ => TorrentGetFormat::Object,
     };
-    let result = ctx
-        .engine
-        .torrent_get(TorrentGetReq {
-            ids: ids(args.get("ids")),
-            fields,
-            format,
-        })
-        .await?;
-    let mut response = Args::new();
-    response.insert("torrents".into(), result.torrents);
-    if let Some(removed) = result.removed {
-        response.insert("removed".into(), Value::from(removed));
-    }
-    Ok(Value::Object(response))
+    Ok(TorrentGetReq {
+        ids: ids(args.get("ids")),
+        fields,
+        format,
+    })
 }
 
 pub(super) fn ids(input: Option<&Value>) -> TorrentGetIds {

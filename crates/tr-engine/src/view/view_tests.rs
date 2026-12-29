@@ -7,6 +7,7 @@ use std::path::Path;
 use tr_codec::InfoHash;
 use tr_codec::json::Value;
 use tr_codec::metainfo::{AnnounceList, TorrentFile, TorrentMetainfo};
+use tr_codec::rpc_types::TORRENT_GET_FIELDS;
 
 use crate::torrent::limits::SessionLimitValues;
 use crate::torrent::queue::QueueConfig;
@@ -186,5 +187,59 @@ fn cursor_pages_one_selection_by_id() -> TestResult {
     let result = result.ok_or_else(|| io::Error::other("incomplete result"))?;
     assert_eq!(result.removed, Some(vec![90]));
     assert_eq!(result.torrents.as_array().map(Vec::len), Some(66));
+    Ok(())
+}
+
+#[test]
+fn chunks_match_full_projection_at_page_boundaries() -> TestResult {
+    let entries = (1..=65)
+        .map(|id| fixture(id, 190))
+        .collect::<TestResult<Vec<_>>>()?;
+    let snapshots: Vec<_> = entries.iter().map(view).collect();
+    let removals = [(90, 170)];
+    for count in [0, 1, 31, 32, 33, 65] {
+        let snapshots = snapshots.get(..count).ok_or("unexpected fixture size")?;
+        for format in [TorrentGetFormat::Object, TorrentGetFormat::Table] {
+            for ids in [
+                TorrentGetIds::RecentlyActive,
+                TorrentGetIds::Selected(vec![
+                    TorrentGetId::Id(3),
+                    TorrentGetId::RecentlyActive,
+                    TorrentGetId::Hash(InfoHash::from_bytes([3; 20])),
+                    TorrentGetId::Id(99),
+                ]),
+            ] {
+                let request = TorrentGetReq {
+                    fields: TORRENT_GET_FIELDS.map(str::to_owned).into(),
+                    format,
+                    ids,
+                };
+                let full = torrent_get_page(
+                    &request,
+                    TorrentGetMode::SyncSnapshot,
+                    200,
+                    snapshots,
+                    &removals,
+                )?;
+                let mut expected = full.rows;
+                if format == TorrentGetFormat::Table {
+                    expected.insert(0, Value::from(full.fields));
+                }
+                let mut cursor = ViewCursor::new(&request);
+                let result = loop {
+                    let page =
+                        torrent_get_page(&request, cursor.mode(), 200, snapshots, &removals)?;
+                    if let Some(result) = cursor.accept(page)? {
+                        break result;
+                    }
+                };
+                assert_eq!(result.torrents, Value::Array(expected));
+                assert_eq!(
+                    result.removed,
+                    (request.ids == TorrentGetIds::RecentlyActive).then_some(full.removed)
+                );
+            }
+        }
+    }
     Ok(())
 }

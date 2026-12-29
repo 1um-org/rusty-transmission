@@ -48,6 +48,41 @@ async fn large_gzip_runs_off_reactor_and_roundtrips() -> TestResult {
     Ok(())
 }
 
+#[tokio::test]
+async fn serialized_response_preserves_gzip_bytes_and_incompressible_fallback() -> TestResult {
+    for len in [GZIP_OFF_REACTOR, GZIP_OFF_REACTOR + 1] {
+        let plain = serde_json::to_vec(&"a".repeat(len - 2))?;
+        let expected = gzip_level1(&plain);
+        let reply = json_bytes_response(StatusCode::OK, plain, true).await;
+        assert_eq!(
+            reply.headers().get(CONTENT_ENCODING),
+            Some(&HeaderValue::from_static("gzip"))
+        );
+        assert_eq!(
+            reply.headers().get(VARY),
+            Some(&HeaderValue::from_static("Accept-Encoding"))
+        );
+        let body = reply.into_body().collect().await?.to_bytes();
+        assert_eq!(body, expected);
+    }
+    let mut state = 7u32;
+    let bytes: Vec<_> = (0..GZIP_MIN + 1)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            let [byte, ..] = state.to_le_bytes();
+            byte
+        })
+        .collect();
+    assert!(gzip_level1(&bytes).len() >= bytes.len());
+    let reply = json_bytes_response(StatusCode::OK, bytes.clone(), true).await;
+    assert!(reply.headers().get(CONTENT_ENCODING).is_none());
+    let body = reply.into_body().collect().await?.to_bytes();
+    assert_eq!(body, bytes);
+    Ok(())
+}
+
 #[test]
 fn torrent_add_cap_is_48_mib_and_others_32_mib() -> TestResult {
     assert_eq!(BODY_LIMIT, 32 * 1024 * 1024);

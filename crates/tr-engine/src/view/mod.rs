@@ -74,67 +74,114 @@ pub struct TorrentGetPage {
     pub rest: Vec<TorrentId>,
 }
 
-/// Pages through one selection. Later changes never restart it: rows are current as of their
-/// chunk, removed torrents drop out and new ones wait for the next request.
-pub struct ViewCursor {
-    started: bool,
-    pending: VecDeque<TorrentId>,
-    rows: Vec<Value>,
-    removed: Option<Vec<u32>>,
+/// One batch of projected rows. Table columns and optional removals appear on the first chunk.
+#[derive(Default)]
+pub struct TorrentGetChunk {
+    pub rows: Vec<Value>,
+    pub removed: Option<Vec<u32>>,
+}
+
+impl TorrentGetChunk {
+    pub(crate) fn append(&mut self, chunk: Self) {
+        self.rows.extend(chunk.rows);
+        if chunk.removed.is_some() {
+            self.removed = chunk.removed;
+        }
+    }
+
+    pub(crate) fn finish(self) -> TorrentGetResult {
+        TorrentGetResult {
+            torrents: Value::Array(self.rows),
+            removed: self.removed,
+        }
+    }
+}
+
+/// Pages through one selection. Rows are current as of their chunk. Removed torrents drop out
+/// and newly added torrents wait for the next request.
+pub(crate) struct ViewSelection {
+    pending: Option<VecDeque<TorrentId>>,
     format: TorrentGetFormat,
     recently_active: bool,
 }
 
-impl ViewCursor {
-    pub fn new(req: &TorrentGetReq) -> Self {
+impl ViewSelection {
+    pub(crate) fn new(req: &TorrentGetReq) -> Self {
         Self {
-            started: false,
-            pending: VecDeque::new(),
-            rows: Vec::new(),
-            removed: None,
+            pending: None,
             format: req.format,
             recently_active: req.ids == TorrentGetIds::RecentlyActive,
         }
     }
 
-    pub fn mode(&self) -> TorrentGetMode {
-        if self.started {
-            let chunk = self.pending.iter().take(TORRENT_GET_CHUNK_SIZE);
-            TorrentGetMode::Rows(chunk.copied().collect())
-        } else {
-            TorrentGetMode::First
+    pub(crate) fn mode(&self) -> TorrentGetMode {
+        match &self.pending {
+            Some(pending) => TorrentGetMode::Rows(
+                pending
+                    .iter()
+                    .take(TORRENT_GET_CHUNK_SIZE)
+                    .copied()
+                    .collect(),
+            ),
+            None => TorrentGetMode::First,
         }
     }
 
-    pub fn accept(&mut self, page: TorrentGetPage) -> Result<Option<TorrentGetResult>, CodecError> {
+    pub(crate) fn accept(
+        &mut self,
+        mut page: TorrentGetPage,
+    ) -> Result<(TorrentGetChunk, bool), CodecError> {
         if page.rows.len() > TORRENT_GET_CHUNK_SIZE {
             return Err(CodecError::Invalid(
                 "torrent view chunk exceeds its row limit".into(),
             ));
         }
-        if self.started {
-            let done = self.pending.len().min(TORRENT_GET_CHUNK_SIZE);
-            self.pending.drain(..done);
+        let mut removed = None;
+        let pending = if let Some(pending) = &mut self.pending {
+            // The requested IDs are consumed even if every row disappeared.
+            let done = pending.len().min(TORRENT_GET_CHUNK_SIZE);
+            pending.drain(..done);
+            pending
         } else {
-            self.started = true;
-            self.pending = page.rest.into();
             if self.recently_active {
-                self.removed = Some(page.removed);
+                removed = Some(page.removed);
             }
             if self.format == TorrentGetFormat::Table {
-                self.rows.push(Value::Array(
-                    page.fields.into_iter().map(Value::String).collect(),
-                ));
+                let header = Value::Array(page.fields.into_iter().map(Value::String).collect());
+                page.rows.insert(0, header);
             }
+            self.pending.insert(page.rest.into())
+        };
+        let chunk = TorrentGetChunk {
+            rows: page.rows,
+            removed,
+        };
+        Ok((chunk, pending.is_empty()))
+    }
+}
+
+/// Accumulates the chunks of one selection into a single result.
+pub struct ViewCursor {
+    selection: ViewSelection,
+    result: TorrentGetChunk,
+}
+
+impl ViewCursor {
+    pub fn new(req: &TorrentGetReq) -> Self {
+        Self {
+            selection: ViewSelection::new(req),
+            result: TorrentGetChunk::default(),
         }
-        self.rows.extend(page.rows);
-        if !self.pending.is_empty() {
-            return Ok(None);
-        }
-        Ok(Some(TorrentGetResult {
-            torrents: Value::Array(std::mem::take(&mut self.rows)),
-            removed: self.removed.take(),
-        }))
+    }
+
+    pub fn mode(&self) -> TorrentGetMode {
+        self.selection.mode()
+    }
+
+    pub fn accept(&mut self, page: TorrentGetPage) -> Result<Option<TorrentGetResult>, CodecError> {
+        let (chunk, done) = self.selection.accept(page)?;
+        self.result.append(chunk);
+        Ok(done.then(|| std::mem::take(&mut self.result).finish()))
     }
 }
 

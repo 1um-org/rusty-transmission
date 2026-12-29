@@ -34,7 +34,8 @@ use crate::seams::{EngineSeams, PrivacyProfile, StorageRoots};
 use crate::spawner::ReactorTasks;
 use crate::stats::telemetry::RpcTelemetrySnapshot;
 use crate::view::{
-    TorrentGetIds, TorrentGetMode, TorrentGetPage, TorrentGetReq, TorrentGetResult, ViewCursor,
+    TorrentGetChunk, TorrentGetIds, TorrentGetMode, TorrentGetPage, TorrentGetReq,
+    TorrentGetResult, ViewSelection,
 };
 
 pub const ENGINE_COMMAND_CAPACITY: usize = 64;
@@ -167,7 +168,22 @@ impl EngineHandle {
         rx.await.map_err(|_| EngineHandleError::Closed)?
     }
     pub async fn torrent_get(&self, req: TorrentGetReq) -> Result<TorrentGetResult, EngineError> {
-        let mut cursor = ViewCursor::new(&req);
+        let mut result = TorrentGetChunk::default();
+        self.torrent_get_chunks(req, |chunk| {
+            result.append(chunk);
+            Ok::<(), EngineError>(())
+        })
+        .await?;
+        Ok(result.finish())
+    }
+
+    /// Visits each projected chunk before requesting the next one. A visitor error stops paging.
+    pub async fn torrent_get_chunks<E: From<EngineError>>(
+        &self,
+        req: TorrentGetReq,
+        mut visit: impl FnMut(TorrentGetChunk) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let mut selection = ViewSelection::new(&req);
         // Only the first page reads the IDs: move them there instead of copying them per page.
         let later = TorrentGetReq {
             ids: TorrentGetIds::default(),
@@ -178,10 +194,12 @@ impl EngineHandle {
         loop {
             let req = first.take().unwrap_or_else(|| later.clone());
             let page = self
-                .call(|reply| EngineCommand::TorrentGet(req, cursor.mode(), reply))
+                .call(|reply| EngineCommand::TorrentGet(req, selection.mode(), reply))
                 .await?;
-            if let Some(result) = cursor.accept(page)? {
-                return Ok(result);
+            let (chunk, done) = selection.accept(page).map_err(EngineError::from)?;
+            visit(chunk)?;
+            if done {
+                return Ok(());
             }
         }
     }

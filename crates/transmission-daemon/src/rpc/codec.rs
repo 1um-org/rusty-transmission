@@ -148,7 +148,7 @@ fn gzip_level1(input: &[u8]) -> Vec<u8> {
     tr_codec::gzip::encode_level(input, 1)
 }
 
-/// Encodes a JSON response; gzip applies only above 4 KiB and large bodies compress off-reactor.
+#[cfg(test)]
 pub(crate) async fn json_response_async(
     status: StatusCode,
     value: Value,
@@ -157,8 +157,16 @@ pub(crate) async fn json_response_async(
     let Ok(plain) = serde_json::to_vec(&value) else {
         return empty(StatusCode::INTERNAL_SERVER_ERROR);
     };
-    // Compression only needs the serialized bytes.
     drop(value);
+    json_bytes_response(status, plain, gzip).await
+}
+
+/// Frames serialized JSON. Gzip applies only above 4 KiB and large bodies compress off-reactor.
+pub(crate) async fn json_bytes_response(
+    status: StatusCode,
+    plain: Vec<u8>,
+    gzip: bool,
+) -> HttpResponse {
     if !gzip || plain.len() <= GZIP_MIN {
         return finish(status, plain, None);
     }

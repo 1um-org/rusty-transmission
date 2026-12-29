@@ -10,6 +10,7 @@ mod dispatch;
 mod gate;
 mod prescan;
 mod server;
+mod torrent_get_reply;
 
 #[cfg(test)]
 #[path = "dispatch_index_tests.rs"]

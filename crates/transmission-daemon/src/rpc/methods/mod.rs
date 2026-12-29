@@ -9,7 +9,7 @@ use tr_codec::rpc_types::{
 };
 use tr_engine::{
     EngineError, EngineHandle, EngineHandleError, PrivacyProfile, StorageRoots, TorrentAction,
-    TorrentError,
+    TorrentError, TorrentGetReq,
 };
 
 pub use tr_codec::rpc_types::{METHODS, RpcMethod};
@@ -72,11 +72,7 @@ pub async fn dispatch(
     method: RpcMethod,
     params: Value,
 ) -> Result<Value, RpcError> {
-    let args = match params {
-        Value::Null => Args::new(),
-        Value::Object(args) => args,
-        _ => return Err(invalid("params must be an object")),
-    };
+    let args = args(params)?;
     use RpcMethod::*;
     match method {
         SessionGet => session::get(ctx, args).await,
@@ -103,6 +99,18 @@ pub async fn dispatch(
         FreeSpace => net_ops::free_space(ctx, args).await,
         BlocklistUpdate => net_ops::blocklist_update(ctx).await,
         PortTest => net_ops::port_test(ctx, args).await,
+    }
+}
+
+pub(super) fn torrent_get_request(params: Value) -> Result<TorrentGetReq, RpcError> {
+    torrent_get::request(args(params)?)
+}
+
+fn args(params: Value) -> Result<Args, RpcError> {
+    match params {
+        Value::Null => Ok(Args::new()),
+        Value::Object(args) => Ok(args),
+        _ => Err(invalid("params must be an object")),
     }
 }
 
