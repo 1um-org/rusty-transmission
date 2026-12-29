@@ -324,6 +324,47 @@ async fn chunk_visitor_stops_after_an_error_or_cancelled_request() -> TestResult
     Ok(())
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn chunked_get_requests_the_rest_and_reports_a_dropped_later_reply_as_closed() -> TestResult {
+    let (handle, mut commands) = crate::session::EngineHandle::channel();
+    let engine = async {
+        let Some((_, crate::session::EngineCommand::TorrentGet(_, TorrentGetMode::First, first))) =
+            commands.recv().await
+        else {
+            return Err("missing first page");
+        };
+        first
+            .send(Ok(TorrentGetPage {
+                fields: vec!["id".into()],
+                rows: vec![Value::from(vec![1])],
+                removed: Vec::new(),
+                rest: vec![TorrentId(2)],
+            }))
+            .map_err(|_| "dropped page")?;
+        let Some((_, crate::session::EngineCommand::TorrentGet(_, mode, next))) =
+            commands.recv().await
+        else {
+            return Err("missing later page");
+        };
+        assert_eq!(mode, TorrentGetMode::Rows(vec![TorrentId(2)]));
+        drop(next);
+        Ok(())
+    };
+    let get =
+        handle.torrent_get_chunks(
+            req(TorrentGetIds::All),
+            |_| Ok::<(), crate::EngineError>(()),
+        );
+    let (result, fed) = tokio::join!(get, engine);
+    fed?;
+    let error = result.err().ok_or("later page succeeded")?;
+    assert_eq!(
+        crate::EngineHandleError::from_engine_error(&error),
+        Some(crate::EngineHandleError::Closed)
+    );
+    Ok(())
+}
+
 #[test]
 fn missing_bytes_handles_partial_complete_and_short_last_block() -> TestResult {
     let mut t = Torrent::from_metainfo(TorrentId(1), meta(1, &[40_000], 32_768))?;
