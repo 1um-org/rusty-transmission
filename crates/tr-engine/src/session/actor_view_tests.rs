@@ -355,7 +355,10 @@ async fn chunked_get_requests_the_rest_and_reports_a_dropped_later_reply_as_clos
             req(TorrentGetIds::All),
             |_| Ok::<(), crate::EngineError>(()),
         );
-    let (result, fed) = tokio::join!(get, engine);
+    let (result, fed) = tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        tokio::join!(get, engine)
+    })
+    .await?;
     fed?;
     let error = result.err().ok_or("later page succeeded")?;
     assert_eq!(
