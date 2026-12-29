@@ -243,7 +243,12 @@ where
         Ok(result) => result,
         Err(error) => return Reply::error(call.style, id, error),
     };
-    let mut envelope = json!({"jsonrpc": "2.0", "result": result, "id": id});
+    // Move the result into the envelope, since json! would rebuild the entire tree.
+    let mut envelope = Value::Object(Map::from_iter([
+        ("jsonrpc".into(), "2.0".into()),
+        ("result".into(), result),
+        ("id".into(), id),
+    ]));
     if call.style == Style::Tr4 {
         convert_outgoing(&mut envelope, call.style);
     }

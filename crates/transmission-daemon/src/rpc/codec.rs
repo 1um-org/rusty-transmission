@@ -157,6 +157,8 @@ pub(crate) async fn json_response_async(
     let Ok(plain) = serde_json::to_vec(&value) else {
         return empty(StatusCode::INTERNAL_SERVER_ERROR);
     };
+    // Compression only needs the serialized bytes.
+    drop(value);
     if !gzip || plain.len() <= GZIP_MIN {
         return finish(status, plain, None);
     }
