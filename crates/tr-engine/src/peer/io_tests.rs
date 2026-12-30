@@ -330,7 +330,9 @@ async fn small_control_writes_coalesce_until_read_and_never_drop_bytes() -> Test
             }
         ));
         let second = events.recv().await.ok_or("expected Read after Written")?;
-        assert!(matches!(second, PeerIoEvent::Read { ref bytes, .. } if bytes.as_ref() == [0, 0, 0, 1, 0]));
+        assert!(
+            matches!(second, PeerIoEvent::Read { ref bytes, .. } if bytes.as_ref() == [0, 0, 0, 1, 0])
+        );
         mailbox.try_send(PeerIoCommand::Close)?;
         Ok::<(), Box<dyn std::error::Error>>(())
     };

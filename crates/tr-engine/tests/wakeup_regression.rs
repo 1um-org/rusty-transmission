@@ -16,8 +16,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tr_codec::json::{Value, parse};
 use tr_engine::{
-    Engine, EngineConfig, EngineSeams, EnvMode, PrivacyProfile, RpcTelemetrySnapshot,
-    StorageRoots, acquire_config_lock,
+    Engine, EngineConfig, EngineSeams, EnvMode, PrivacyProfile, RpcTelemetrySnapshot, StorageRoots,
+    acquire_config_lock,
 };
 
 async fn start_custom(env: &Env, utp: bool, cache_mib: u64) -> TestResult<Engine> {
@@ -60,7 +60,13 @@ async fn run_transfer(label: &str, utp: bool) -> TestResult<(u64, u64, u64, u128
     let tor = {
         let payload = pattern(bytes, 42);
         seed_env.write(&seed_env.download, "blob.bin", &payload)?;
-        seed_env.torrent("blob.bin", &[("blob.bin", payload)], piece_size, &[url], &[])?
+        seed_env.torrent(
+            "blob.bin",
+            &[("blob.bin", payload)],
+            piece_size,
+            &[url],
+            &[],
+        )?
     };
     let seeder = start_custom(&seed_env, utp, 1).await?;
     let seed_handle = seeder.handle();
@@ -138,8 +144,8 @@ async fn run_transfer(label: &str, utp: bool) -> TestResult<(u64, u64, u64, u128
     )?;
     let u = |doc: &Value, p: &str| doc.pointer(p).and_then(Value::as_u64).unwrap_or(0);
     let wakeups = u(&v, "/reactor_disk/reactor_wakeups") - u(&j0, "/reactor_disk/reactor_wakeups");
-    let empty =
-        u(&v, "/reactor_disk/reactor_empty_wakeups") - u(&j0, "/reactor_disk/reactor_empty_wakeups");
+    let empty = u(&v, "/reactor_disk/reactor_empty_wakeups")
+        - u(&j0, "/reactor_disk/reactor_empty_wakeups");
     let lag_max = u(&v, "/reactor_disk/tick_lag_max_ms");
     tracker_task.abort();
     shutdown(leecher).await;

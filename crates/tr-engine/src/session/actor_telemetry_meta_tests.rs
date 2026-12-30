@@ -325,11 +325,12 @@ async fn torrents_errored_splits_tracker_and_local_errors() -> R {
             f.end_piece = 1;
         }
         let hash = meta.info_hash.ok_or("hash")?;
-        let id = actor
-            .inbox
-            .state
-            .torrents
-            .add(PeerBook::add_params(hash, Some(meta), &dl, now))?;
+        let id =
+            actor
+                .inbox
+                .state
+                .torrents
+                .add(PeerBook::add_params(hash, Some(meta), &dl, now))?;
         hashes.push((id, hash));
     }
     let fail = || {
@@ -339,8 +340,12 @@ async fn torrents_errored_splits_tracker_and_local_errors() -> R {
     };
     let list = AnnounceList::from_tiers(&[vec!["http://tracker.example/tr".to_owned()]]);
     let mut rng = crate::seams::RngMode::Seeded(7);
-    let [(_, _clean), (id_local, _), (_, h_tracker), (id_both, h_both)] =
-        <[_; 4]>::try_from(hashes).map_err(|_| "4 torrents")?;
+    let [
+        (_, _clean),
+        (id_local, _),
+        (_, h_tracker),
+        (id_both, h_both),
+    ] = <[_; 4]>::try_from(hashes).map_err(|_| "4 torrents")?;
     if let Some(e) = actor.inbox.state.torrents.torrents.get_mut(&id_local) {
         e.flags.local_error = Some("disk full".into());
     }

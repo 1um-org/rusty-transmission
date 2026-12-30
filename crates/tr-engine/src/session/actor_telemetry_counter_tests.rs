@@ -310,12 +310,20 @@ async fn wire_piece_hash_read_bytes_folds_into_reactor_and_logical_reads() -> R 
     assert!(sent.send(item).is_ok());
     let (tx, rx) = oneshot::channel();
     assert!(tx.send(DiskWorker::new()).is_ok());
-    let done = WireDiskDone::receive(Ok(rx), finished, vec![(TorrentId(99), Vec::new(), vec![0])], 0)
-        .await;
+    let done = WireDiskDone::receive(
+        Ok(rx),
+        finished,
+        vec![(TorrentId(99), Vec::new(), vec![0])],
+        0,
+    )
+    .await;
     actor.work.wire_disk_active = 1;
     actor.finish_wire_disk(done);
     assert_eq!(actor.tel().piece_hash_read_bytes, 49_152);
     assert_eq!(actor.telemetry.process.logical_disk_read_bytes, 49_152);
-    assert_eq!(json_field(&mut actor, "piece_hash_read_bytes"), Some(49_152));
+    assert_eq!(
+        json_field(&mut actor, "piece_hash_read_bytes"),
+        Some(49_152)
+    );
     Ok(())
 }

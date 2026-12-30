@@ -171,8 +171,7 @@ impl WireDiskJob {
 
     fn run(self, worker: &mut DiskWorker) -> WireDiskItem {
         let (id, writes, profile, lg) = (self.id, self.writes, self.profile, self.layout_gen);
-        let (mut moved_to, mut file_stamps, mut piece_hash_read_bytes) =
-            (None, Vec::new(), 0u64);
+        let (mut moved_to, mut file_stamps, mut piece_hash_read_bytes) = (None, Vec::new(), 0u64);
         let result = (|| {
             let mut owned_layout: Option<ReadyLayout> = None;
             let miss = || io::Error::other("missing cached layout");
