@@ -76,6 +76,7 @@ impl Connection {
             }
             _ => {}
         }
+        self.read_drained_quiet();
         self.mtu.tick(now);
         let rto = self.congestion.rto();
         if self.retransmit(udp, tel, now, room, rto) == Outcome::TimedOut {

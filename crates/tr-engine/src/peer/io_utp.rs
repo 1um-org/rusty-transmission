@@ -55,6 +55,7 @@ impl Retry {
 
 const UTP_DRAIN_MIN_CHUNKS: usize = 24;
 const UTP_DRAIN_MIN_BYTES: usize = 32 * 1024;
+const UTP_DRAIN_PRESSURE_CHUNKS: usize = 32;
 
 pub(super) struct UtpIo {
     pub(super) stream: UtpStream,
@@ -62,6 +63,7 @@ pub(super) struct UtpIo {
     chunk_len: usize,
     drained_chunks: usize,
     drained_bytes: usize,
+    drain_urgent: bool,
     drain_retry: Retry,
     pub(super) write_retry: Retry,
 }
@@ -74,6 +76,7 @@ impl UtpIo {
             chunk_len: 0,
             drained_chunks: 0,
             drained_bytes: 0,
+            drain_urgent: false,
             drain_retry: Retry::default(),
             write_retry: Retry::default(),
         }
@@ -86,7 +89,10 @@ impl UtpIo {
     }
 
     fn should_notify_drained(&self) -> bool {
-        self.drained_chunks >= UTP_DRAIN_MIN_CHUNKS || self.drained_bytes >= UTP_DRAIN_MIN_BYTES
+        self.drain_urgent
+            || self.drained_chunks >= UTP_DRAIN_MIN_CHUNKS
+            || self.drained_bytes >= UTP_DRAIN_MIN_BYTES
+            || (self.drained_chunks != 0 && self.stream.rx_len() >= UTP_DRAIN_PRESSURE_CHUNKS)
     }
 
     pub(super) fn poll_drained(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
@@ -98,7 +104,7 @@ impl UtpIo {
         }
         let result = self.drain_retry.poll_result(cx, self.stream.read_drained());
         if matches!(result, Poll::Ready(Ok(()))) {
-            (self.drained_chunks, self.drained_bytes) = (0, 0);
+            (self.drained_chunks, self.drained_bytes, self.drain_urgent) = (0, 0, false);
         }
         result
     }
@@ -223,6 +229,13 @@ impl UtpIo {
                 }
                 _ => break,
             }
+        }
+        // Flush ReadDrained right away if allowance capped a backlog so zero windows reopen.
+        if rem == 0
+            && (self.drained_chunks != 0 || self.chunk_len > self.chunk.len())
+            && (!self.chunk.is_empty() || self.stream.rx_len() != 0)
+        {
+            self.drain_urgent = true;
         }
         Poll::Ready(Ok(buf.len() > before))
     }

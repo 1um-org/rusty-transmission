@@ -131,6 +131,10 @@ impl UtpStream {
         self.rx.try_recv()
     }
 
+    pub fn rx_len(&self) -> usize {
+        self.rx.len()
+    }
+
     pub fn try_write(&self, bytes: Bytes) -> Result<(), mpsc::error::TrySendError<UtpCommand>> {
         self.send(UtpStreamCmd::Write(bytes))
     }
