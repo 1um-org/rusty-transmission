@@ -21,7 +21,7 @@ mod stats;
 #[cfg(test)]
 mod tests;
 
-pub use layout::LayoutCache;
+pub use layout::{LayoutCache, WORKER_LAYOUT_CACHE};
 pub use stats::{OpenFilesDeltas, OpenFilesStats};
 
 pub const MAX_OPEN_FILES: usize = 128;

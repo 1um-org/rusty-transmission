@@ -364,3 +364,57 @@ async fn preallocation_change_replaces_active_and_pending_layouts() -> TestResul
     assert_eq!(ready.preallocation, Preallocation::Full);
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn finish_layout_drops_stamps_and_prune_idle_clears_upload_workers() -> TestResult {
+    let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "layout-trim")?;
+    let meta = sample_meta(1, 16_384, 16_384);
+    let hash = meta.info_hash.ok_or("hash")?;
+    let id = actor.inbox.state.torrents.add(AddTorrentParams {
+        info_hash: hash,
+        metainfo: Some(meta),
+        resume_bytes: None,
+        is_new_torrent: true,
+        ctor_paused: Some(false),
+        download_dir: tmp.0.to_string_lossy().into_owned(),
+        incomplete_dir: None,
+        now_unix: 200_000,
+        has_local_data_override: None,
+    })?;
+    if let Some(entry) = actor.inbox.state.torrents.torrents.get_mut(&id) {
+        entry.torrent.state = TorrentState::Running;
+    }
+    let blocks = BlockInfo::new(16_384, 16_384)?;
+    let layout = ReadyLayout {
+        root_path: tmp.0.clone(),
+        file_pieces: FilePieceMap::from_file_sizes(&blocks, &[16_384])?,
+        paths: vec![PathBuf::from("f0")],
+        preallocation: Preallocation::None,
+        any_found: false,
+        stamps: vec![None; 64],
+    };
+    run_layout(&mut actor, id, layout);
+    let stored = actor.network.layouts.get(&id).ok_or("stored layout")?;
+    assert_eq!(stored.stamps.capacity(), 0);
+
+    for _ in 0..4 {
+        let mut w = crate::session::actor::actor_work::UploadWorker {
+            files: OpenFiles::new(),
+            layouts: crate::disk::open_files::LayoutCache::with_capacity(
+                crate::disk::open_files::WORKER_LAYOUT_CACHE,
+            ),
+            fd_epoch: actor.work.fd_epoch,
+        };
+        w.layouts.insert(id.0, 1, stored.clone());
+        actor.work.upload_workers.push(w);
+    }
+    assert_eq!(actor.work.upload_workers.len(), 4);
+    let (work, state, tel) = (
+        &mut actor.work,
+        &mut actor.inbox.state,
+        &mut actor.telemetry,
+    );
+    work.prune_idle(&mut state.open_files, &mut tel.process);
+    assert!(actor.work.upload_workers.is_empty());
+    Ok(())
+}

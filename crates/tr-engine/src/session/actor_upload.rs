@@ -4,7 +4,7 @@ use super::{Completion, SessionActor, WORK_CAPACITY};
 use crate::disk::{
     ConfinedDir, DiskJobKind,
     cache::{BlockStorage, TorrentDiskIo, TorrentFileLayout},
-    open_files::{LayoutCache, OpenFiles},
+    open_files::{LayoutCache, OpenFiles, WORKER_LAYOUT_CACHE},
 };
 use crate::error::EngineError;
 use crate::peer::{BlockRequest, PeerConnectionId};
@@ -54,7 +54,7 @@ impl SessionActor {
                 .pop()
                 .unwrap_or_else(|| UploadWorker {
                     files: OpenFiles::new(),
-                    layouts: LayoutCache::new(),
+                    layouts: LayoutCache::with_capacity(WORKER_LAYOUT_CACHE),
                     fd_epoch,
                 });
             if worker.fd_epoch != fd_epoch {

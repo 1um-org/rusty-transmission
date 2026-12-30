@@ -200,7 +200,9 @@ impl SessionActor {
                 self.network.layout_queue.enqueue(id);
             } else if active && wanted {
                 match res {
-                    Ok(layout) if !self.check_layout_data(id, &layout) => {
+                    Ok(mut layout) if !self.check_layout_data(id, &layout) => {
+                        // File stamps are only used during startup/tamper verification above.
+                        layout.stamps = Vec::new();
                         self.network.layouts.insert(id, layout);
                         self.work.layout_invalidated.remove(&id);
                         self.bump_layout_gen(id);

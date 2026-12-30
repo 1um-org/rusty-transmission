@@ -211,9 +211,16 @@ impl Work {
     pub(super) fn prune_idle(&mut self, open_files: &mut OpenFiles, p: &mut ProcessTelemetry) {
         open_files.prune();
         fold_files(p, open_files);
-        for w in &mut self.upload_workers {
-            w.files.prune();
-            fold_files(p, &mut w.files);
+        if self.upload_active == 0 && self.upload_queue.is_empty() {
+            for w in &mut self.upload_workers {
+                fold_files(p, &mut w.files);
+            }
+            self.upload_workers.clear();
+        } else {
+            for w in &mut self.upload_workers {
+                w.files.prune();
+                fold_files(p, &mut w.files);
+            }
         }
         if self.wire_disk_active == 0 && self.pending_pieces.is_empty() {
             for w in &mut self.disk_workers {

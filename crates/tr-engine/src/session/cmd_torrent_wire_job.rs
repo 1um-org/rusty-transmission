@@ -9,7 +9,7 @@ use tr_codec::geometry::BlockInfo;
 
 use crate::disk::ConfinedDir;
 use crate::disk::cache::{TorrentDiskIo, TorrentFileLayout};
-use crate::disk::open_files::{LayoutCache, OpenFiles, OpenFilesDeltas};
+use crate::disk::open_files::{LayoutCache, OpenFiles, OpenFilesDeltas, WORKER_LAYOUT_CACHE};
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
 use crate::session::cmd_torrent::write_coalesced;
@@ -35,7 +35,7 @@ impl DiskWorker {
             dirs: BTreeMap::new(),
             write_buf: Vec::new(),
             hashes: HashPrefixCache::new(),
-            layouts: LayoutCache::new(),
+            layouts: LayoutCache::with_capacity(WORKER_LAYOUT_CACHE),
             fd_epoch: 0,
         }
     }

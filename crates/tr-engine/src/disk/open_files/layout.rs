@@ -4,17 +4,21 @@ use std::collections::BTreeMap;
 
 /// Maximum cached torrent layouts held per worker to bound RSS.
 pub const MAX_LAYOUT_CACHE: usize = 256;
+/// Smaller worker cache cap when multiple blocking workers hold layout clones.
+pub const WORKER_LAYOUT_CACHE: usize = 32;
 
 /// Caches a resolved layout per torrent generation so workers skip re-resolving paths.
 #[derive(Debug)]
 pub struct LayoutCache<L> {
     entries: BTreeMap<(u64, u64), L>,
+    max_entries: usize,
 }
 
 impl<L> Default for LayoutCache<L> {
     fn default() -> Self {
         Self {
             entries: BTreeMap::new(),
+            max_entries: MAX_LAYOUT_CACHE,
         }
     }
 }
@@ -22,6 +26,13 @@ impl<L> Default for LayoutCache<L> {
 impl<L> LayoutCache<L> {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_capacity(max_entries: usize) -> Self {
+        Self {
+            entries: BTreeMap::new(),
+            max_entries: max_entries.max(1),
+        }
     }
 
     pub fn lookup(&self, torrent_id: u64, layout_gen: u64) -> Option<&L> {
@@ -37,7 +48,7 @@ impl<L> LayoutCache<L> {
         self.entries
             .retain(|&(id, generation), _| id != torrent_id || generation > layout_gen);
         if !self.entries.contains_key(&(torrent_id, layout_gen)) {
-            while self.entries.len() >= MAX_LAYOUT_CACHE {
+            while self.entries.len() >= self.max_entries {
                 let Some(oldest) = self
                     .entries
                     .keys()
@@ -86,5 +97,17 @@ mod tests {
         assert_eq!(cache.lookup(33, 33), Some(&33));
         cache.clear();
         assert!(cache.is_empty());
+    }
+
+    #[test]
+    fn worker_layout_cache_bounds_entries_at_worker_cap() {
+        let mut cache = LayoutCache::with_capacity(WORKER_LAYOUT_CACHE);
+        for i in 1..=(WORKER_LAYOUT_CACHE as u64 + 32) {
+            cache.insert(i, i, i);
+            assert!(cache.len() <= WORKER_LAYOUT_CACHE);
+        }
+        assert_eq!(cache.len(), WORKER_LAYOUT_CACHE);
+        assert!(cache.lookup(32, 32).is_none());
+        assert_eq!(cache.lookup(33, 33), Some(&33));
     }
 }
