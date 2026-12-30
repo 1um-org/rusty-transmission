@@ -14,7 +14,7 @@ use crate::torrent::{TorrentId, lifecycle::AddTorrentParams};
 
 #[path = "init_hash.rs"]
 mod init_hash;
-pub(crate) use init_hash::hash_piece;
+pub(crate) use init_hash::hash_piece_counted;
 #[path = "init_resume.rs"]
 mod init_resume;
 mod init_stat;

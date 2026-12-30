@@ -154,13 +154,28 @@ pub(in crate::session) fn record_block(
 }
 
 /// SHA-1 of each block's share of a piece, from the buffered writes or else from disk.
+#[cfg(test)]
 pub(in crate::session) fn block_hashes(
+    blocks: BlockInfo,
+    spans: (Span<u64>, Span<u32>),
+    id: u64,
+    writes: &[(u32, Bytes)],
+    scratch: &mut Vec<u8>,
+    store: &mut dyn BlockStorage,
+) -> Result<Vec<[u8; 20]>, EngineError> {
+    let mut read_bytes = 0u64;
+    block_hashes_counted(blocks, spans, id, writes, scratch, store, &mut read_bytes)
+}
+
+/// Like [`block_hashes`], accumulating bytes read back from `store` into `read_bytes`.
+pub(in crate::session) fn block_hashes_counted(
     blocks: BlockInfo,
     (bytes, span): (Span<u64>, Span<u32>),
     id: u64,
     writes: &[(u32, Bytes)],
     scratch: &mut Vec<u8>,
     store: &mut dyn BlockStorage,
+    read_bytes: &mut u64,
 ) -> Result<Vec<[u8; 20]>, EngineError> {
     debug_assert!(
         writes
@@ -188,6 +203,7 @@ pub(in crate::session) fn block_hashes(
                 .get_mut(..len)
                 .ok_or_else(|| io::Error::other("block slice"))?;
             store.read_torrent_bytes(id, lo, dst)?;
+            *read_bytes = read_bytes.saturating_add(len as u64);
             Ok(sha1_digest(dst))
         })
         .collect()

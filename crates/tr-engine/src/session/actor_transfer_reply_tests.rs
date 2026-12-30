@@ -36,6 +36,7 @@ async fn lost_wire_batch_preserves_finished_move_before_same_id_loss() -> TestRe
         id,
         writes: vec![(0, data.clone())],
         pieces: Ok(Vec::new()),
+        piece_hash_read_bytes: 0,
         moved_to: Some(Ok("done".into())),
         file_stamps: vec![(0, stamp)],
     };
@@ -81,6 +82,7 @@ async fn wire_check_only_failure_invalidates_unchecked_blocks() -> TestResult {
                     id,
                     writes: Vec::new(),
                     pieces: Err(std::io::Error::other("check failed").into()),
+                    piece_hash_read_bytes: 0,
                     moved_to: None,
                     file_stamps: vec![],
                 };

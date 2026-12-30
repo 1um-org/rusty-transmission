@@ -220,6 +220,11 @@ impl SessionActor {
         }
     }
 
+    /// Adds logically read bytes (offline verify, piece-check disk readback) to telemetry.
+    pub(in crate::session) fn record_logical_disk_read(&mut self, bytes: u64) {
+        add1(&mut self.telemetry.process.logical_disk_read_bytes, bytes);
+    }
+
     /// Adds logically written download bytes to process-level logical disk write telemetry.
     pub(in crate::session) fn record_logical_disk_write(&mut self, bytes: u64) {
         add1(&mut self.telemetry.process.logical_disk_write_bytes, bytes);

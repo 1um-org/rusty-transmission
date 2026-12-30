@@ -105,6 +105,7 @@ pub(in crate::session) struct WireDiskItem {
     pub(in crate::session) id: TorrentId,
     pub(in crate::session) writes: Vec<(u32, Bytes)>,
     pub(in crate::session) pieces: Result<Vec<CheckedPiece>, EngineError>,
+    pub(in crate::session) piece_hash_read_bytes: u64,
     pub(in crate::session) moved_to: Option<Result<PathBuf, EngineError>>,
     pub(in crate::session) file_stamps: Vec<(usize, crate::torrent::state::FileStamp)>,
 }
@@ -170,7 +171,8 @@ impl WireDiskJob {
 
     fn run(self, worker: &mut DiskWorker) -> WireDiskItem {
         let (id, writes, profile, lg) = (self.id, self.writes, self.profile, self.layout_gen);
-        let (mut moved_to, mut file_stamps) = (None, Vec::new());
+        let (mut moved_to, mut file_stamps, mut piece_hash_read_bytes) =
+            (None, Vec::new(), 0u64);
         let result = (|| {
             let mut owned_layout: Option<ReadyLayout> = None;
             let miss = || io::Error::other("missing cached layout");
@@ -218,10 +220,11 @@ impl WireDiskJob {
                         let scratch = (&mut *buf, &mut *hashes, &mut check_deltas);
                         c.run(id, root, profile, &writes, scratch, &mut store)
                     }
-                    None => Ok(Vec::new()),
+                    None => Ok((Vec::new(), 0)),
                 };
                 store.open_files.fold_deltas(check_deltas);
-                let out = checked?;
+                let (out, read_bytes) = checked?;
+                piece_hash_read_bytes = read_bytes;
                 if let Some(blocks) = self.blocks {
                     let done: Vec<u32> = out.iter().map(|p| p.piece).collect();
                     absorb_piece_hashes(hashes, id.0, blocks, &writes, &done);
@@ -260,6 +263,7 @@ impl WireDiskJob {
             id,
             writes,
             pieces: result,
+            piece_hash_read_bytes,
             moved_to,
             file_stamps,
         }

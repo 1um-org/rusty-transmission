@@ -290,3 +290,32 @@ async fn added_hooks_past_64_all_reach_telemetry_and_full_queue_skips() -> R {
     assert_eq!(actor.tel().hook_runs, 80);
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn wire_piece_hash_read_bytes_folds_into_reactor_and_logical_reads() -> R {
+    use crate::session::actor::actor_transfer::WireDiskDone;
+    use crate::session::cmd_torrent::WireDiskItem;
+    use tokio::sync::oneshot;
+
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "tel_hash_read")?;
+    let item = WireDiskItem {
+        id: TorrentId(99),
+        writes: Vec::new(),
+        pieces: Ok(Vec::new()),
+        piece_hash_read_bytes: 49_152,
+        moved_to: None,
+        file_stamps: Vec::new(),
+    };
+    let (sent, finished) = std::sync::mpsc::channel();
+    assert!(sent.send(item).is_ok());
+    let (tx, rx) = oneshot::channel();
+    assert!(tx.send(DiskWorker::new()).is_ok());
+    let done = WireDiskDone::receive(Ok(rx), finished, vec![(TorrentId(99), Vec::new(), vec![0])], 0)
+        .await;
+    actor.work.wire_disk_active = 1;
+    actor.finish_wire_disk(done);
+    assert_eq!(actor.tel().piece_hash_read_bytes, 49_152);
+    assert_eq!(actor.telemetry.process.logical_disk_read_bytes, 49_152);
+    assert_eq!(json_field(&mut actor, "piece_hash_read_bytes"), Some(49_152));
+    Ok(())
+}

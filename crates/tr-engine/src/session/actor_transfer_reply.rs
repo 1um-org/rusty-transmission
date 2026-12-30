@@ -33,6 +33,7 @@ impl WireDiskDone {
                         None => io::Error::other("disk worker lost before write completion"),
                     }
                     .into()),
+                    piece_hash_read_bytes: 0,
                     moved_to: None,
                     file_stamps: Vec::new(),
                 });

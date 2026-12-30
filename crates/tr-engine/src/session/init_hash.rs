@@ -16,13 +16,14 @@ pub(crate) type HashItem<'a> = (
     Option<(u64, Sha1Hasher)>,
 );
 
-pub(crate) fn hash_piece(
+pub(crate) fn hash_piece_counted(
     blocks: BlockInfo,
     item: HashItem<'_>,
     id: u64,
     writes: &[(u32, Bytes)],
     scratch: &mut Vec<u8>,
     store: &mut dyn BlockStorage,
+    read_bytes: &mut u64,
 ) -> Result<bool, EngineError> {
     let (byte_span, block_span, expected, partial) = item;
     let (mut hasher, skip_until) = match partial {
@@ -45,7 +46,7 @@ pub(crate) fn hash_piece(
             && let Some((_, buf)) = writes.get(idx)
             && let Some(slice) = buf.get(off..end)
         {
-            flush_read(run.take(), id, scratch, store, &mut hasher)?;
+            flush_read(run.take(), id, scratch, store, &mut hasher, read_bytes)?;
             hasher.update(slice);
             continue;
         }
@@ -55,11 +56,11 @@ pub(crate) fn hash_piece(
         {
             run = Some((rlo, hi));
         } else {
-            flush_read(run.take(), id, scratch, store, &mut hasher)?;
+            flush_read(run.take(), id, scratch, store, &mut hasher, read_bytes)?;
             run = Some((lo, hi));
         }
     }
-    flush_read(run, id, scratch, store, &mut hasher)?;
+    flush_read(run, id, scratch, store, &mut hasher, read_bytes)?;
     Ok(hasher.finalize() == *expected)
 }
 
@@ -69,6 +70,7 @@ fn flush_read(
     scratch: &mut Vec<u8>,
     store: &mut dyn BlockStorage,
     hasher: &mut Sha1Hasher,
+    read_bytes: &mut u64,
 ) -> Result<(), EngineError> {
     let Some((lo, hi)) = run else { return Ok(()) };
     let len = usize::try_from(hi - lo).map_err(|_| io::Error::other("slice"))?;
@@ -79,6 +81,7 @@ fn flush_read(
         .get_mut(..len)
         .ok_or_else(|| io::Error::other("slice"))?;
     store.read_torrent_bytes(id, lo, dst)?;
+    *read_bytes = read_bytes.saturating_add(len as u64);
     hasher.update(dst);
     Ok(())
 }

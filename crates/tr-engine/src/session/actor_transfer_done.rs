@@ -38,7 +38,12 @@ impl SessionActor {
             self.work.disk_workers.push(worker);
         }
         for (item, checks) in done.results {
-            let (id, writes) = (item.id, item.writes);
+            let (id, writes, hash_read_bytes) = (item.id, item.writes, item.piece_hash_read_bytes);
+            if hash_read_bytes > 0 {
+                let t = self.tel();
+                t.piece_hash_read_bytes = t.piece_hash_read_bytes.saturating_add(hash_read_bytes);
+                self.record_logical_disk_read(hash_read_bytes);
+            }
             self.work.ownership.release_job(&id);
             let pieces = match item.pieces {
                 Ok(pieces) => pieces,

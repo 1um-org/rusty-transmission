@@ -15,7 +15,15 @@ pub use cache_stats::BlockCacheDeltas;
 
 type Key = (u64, u32);
 
-/// Ordered `(TorrentId, block)` write-back cache with longest-span eviction.
+/// Ordered `(TorrentId, block)` write-staging cache with longest-span eviction.
+///
+/// Unverified downloaded blocks live here until `take_torrent_blocks` (piece completion /
+/// periodic flush) or `take_evictable` (cache pressure) hands them to `WireDiskJob`, which writes
+/// them to disk and returns the reclaimed buffers to `BlockPool` without re-inserting. Because
+/// upload requests are only served for `checked_pieces` (after `take_torrent_blocks` has drained
+/// that torrent's staged blocks), `block_cache_hits == 0` under normal operation while
+/// `block_cache_misses` records upload lookups on torrents that still have other unchecked
+/// blocks staged in cache.
 #[derive(Debug)]
 pub struct BlockCache {
     max_blocks: usize,

@@ -100,7 +100,7 @@ mod tests {
     use super::HashPrefixCache;
     use crate::disk::cache::BlockStorage;
     use crate::error::EngineError;
-    use crate::session::init::init_torrents::hash_piece;
+    use crate::session::init::init_torrents::hash_piece_counted;
     use crate::session::scripts::absorb_piece_hashes;
 
     struct MemStore(Vec<u8>);
@@ -192,14 +192,35 @@ mod tests {
             &expected_good,
             hashes.remove(&(tid, 0)),
         );
-        assert!(hash_piece(
+        let mut read_bytes = 0u64;
+        assert!(hash_piece_counted(
             blocks,
             item,
             tid,
             &batch3,
             &mut scratch,
-            &mut store
+            &mut store,
+            &mut read_bytes,
         )?);
+        assert_eq!(read_bytes, 3 * 16_384);
+        let mut zero_reads = 0u64;
+        let all = vec![(0, b0), (1, b1_good), (2, b2), (3, b3)];
+        let full = (
+            blocks.byte_span_for_piece(0),
+            blocks.block_span_for_piece(0),
+            &expected_good,
+            None,
+        );
+        assert!(hash_piece_counted(
+            blocks,
+            full,
+            tid,
+            &all,
+            &mut scratch,
+            &mut store,
+            &mut zero_reads,
+        )?);
+        assert_eq!(zero_reads, 0);
         Ok(())
     }
 }

@@ -137,7 +137,11 @@ must keep **Section 1 (Basic Common Usage)** green end-to-end — basic usage is
     valid); `task_ctxt_switches_*` (sum over live threads, so not monotonic) and `clk_tck` for `cpu_*_ticks`;
     `prev_exit_reason` (`1` = `netns_rejoin`); 48-hour min/max RSS rings.
   - `reactor_disk`: `reactor_busy_ms` (active `select!`-arm wall time), `block_cache_bytes_{now,peak}`,
-    `block_cache_{hits,misses,evictions}`, `block_pool_spare_bytes`, `disk_pool_throttled_us`, peer batch steps
+    `block_cache_{hits,misses,evictions}` (`BlockCache` is a write-staging buffer drained by `take_torrent_blocks`
+    before `checked_pieces` becomes true, so `block_cache_hits == 0` under normal operation while
+    `block_cache_misses` counts upload lookups on torrents with other unchecked blocks cached),
+    `block_pool_spare_bytes`, `piece_hash_read_bytes` (disk bytes read back during completed-piece SHA-1 checks and
+    folded into `process.logical_disk_read_bytes`), `disk_pool_throttled_us`, peer batch steps
     `peer_{wire,refill,flush}_us` with `peer_batch_budget_hits`, engine command `command_{queue,exec}_us` (and
     `_max_us`), and `verify_completed_no_data` (part of `verify_completed`).
   - `transport`: live `peers_{tcp,utp}_now` (`peers_now == peers_tcp_now + peers_utp_now`),

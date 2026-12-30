@@ -213,8 +213,11 @@ mod webseed;
 mod webseed_apply;
 pub use webseed::WebseedState;
 pub(super) use webseed_apply::{
-    PieceBlame, PieceSource, apply_webseed_blocks, block_hashes, corrupt_source, record_block, sole,
+    PieceBlame, PieceSource, apply_webseed_blocks, block_hashes_counted, corrupt_source,
+    record_block, sole,
 };
+#[cfg(test)]
+pub(super) use webseed_apply::block_hashes;
 
 #[cfg(test)]
 mod tests {

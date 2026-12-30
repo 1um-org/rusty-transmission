@@ -13,8 +13,10 @@ use crate::torrent::{TorrentId, TorrentState};
 #[path = "piece_blame.rs"]
 mod piece_blame;
 pub(in crate::session) use piece_blame::{
-    PieceBlame, PieceSource, block_hashes, corrupt_source, record_block, sole,
+    PieceBlame, PieceSource, block_hashes_counted, corrupt_source, record_block, sole,
 };
+#[cfg(test)]
+pub(in crate::session) use piece_blame::block_hashes;
 
 pub(in crate::session) fn apply_webseed_blocks(
     task: WebseedTask,

@@ -59,10 +59,18 @@ pub struct ReactorDiskTelemetry {
     pub disk_worker_failures: u64,
     pub block_cache_bytes_now: u64,
     pub block_cache_bytes_peak: u64,
+    /// `BlockCache` is a write-staging buffer drained by `take_torrent_blocks`/`take_evictable`
+    /// before `checked_pieces` becomes true; upload lookups only inspect it for checked pieces,
+    /// so `block_cache_hits == 0` under normal operation while `block_cache_misses` counts
+    /// upload reads for checked pieces on torrents that still have other unchecked blocks cached.
     pub block_cache_hits: u64,
     pub block_cache_misses: u64,
     pub block_cache_evictions: u64,
     pub block_pool_spare_bytes: u64,
+    /// Bytes re-read from disk during completed-piece SHA-1 checks (for blocks evicted earlier
+    /// from the write-staging cache or missing from the partial hash prefix cache); also folded
+    /// into `process.logical_disk_read_bytes`.
+    pub piece_hash_read_bytes: u64,
     pub verify_enqueued: u64,
     pub verify_completed: u64,
     /// The share of `verify_completed` that found no data, so hashed nothing.

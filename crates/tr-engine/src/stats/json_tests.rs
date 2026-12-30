@@ -32,6 +32,7 @@ const REQUIRED_PTRS: &[&str] = &[
     "/reactor_disk/block_cache_bytes_now", "/reactor_disk/block_cache_bytes_peak",
     "/reactor_disk/block_cache_hits", "/reactor_disk/block_cache_misses",
     "/reactor_disk/block_cache_evictions", "/reactor_disk/block_pool_spare_bytes",
+    "/reactor_disk/piece_hash_read_bytes",
     "/reactor_disk/upload_read_jobs", "/reactor_disk/upload_read_bytes",
     "/transport/peers_tcp_now", "/transport/peers_utp_now", "/transport/accepts_inbound",
     "/transport/accepts_outbound", "/transport/utp_buffered_bytes_now",
@@ -142,6 +143,7 @@ fn additive_fields_serialize_nonzero_values() -> TestResult {
     t.process.logical_disk_write_bytes = 22;
     t.reactor_disk.upload_read_jobs = 3;
     t.reactor_disk.upload_read_bytes = 49_152;
+    t.reactor_disk.piece_hash_read_bytes = 65_536;
     t.transport.accepts_inbound = 4;
     t.transport.accepts_outbound = 5;
     t.transport.disconnects_redundant_seed = 6;
@@ -204,6 +206,7 @@ fn additive_fields_serialize_nonzero_values() -> TestResult {
         ("/process/logical_disk_write_bytes", 22),
         ("/reactor_disk/upload_read_jobs", 3),
         ("/reactor_disk/upload_read_bytes", 49_152),
+        ("/reactor_disk/piece_hash_read_bytes", 65_536),
         ("/transport/accepts_inbound", 4),
         ("/transport/accepts_outbound", 5),
         ("/transport/disconnects_redundant_seed", 6),

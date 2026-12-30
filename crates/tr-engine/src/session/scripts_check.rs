@@ -13,9 +13,9 @@ use crate::disk::cache::BlockStorage;
 use crate::disk::open_files::{OpenFiles, OpenFilesDeltas};
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
-use crate::session::init::init_torrents::hash_piece;
+use crate::session::init::init_torrents::hash_piece_counted;
 use crate::session::on_io::finish_checked_files;
-use crate::session::timers::block_hashes;
+use crate::session::timers::block_hashes_counted;
 use crate::torrent::TorrentId;
 use crate::torrent::completion::file_complete;
 use crate::torrent::state::{FileStamp, TorrentEntry};
@@ -109,8 +109,9 @@ impl PieceCheck {
         writes: &[(u32, Bytes)],
         scratch: (&mut Vec<u8>, &mut HashPrefixCache, &mut OpenFilesDeltas),
         store: &mut dyn BlockStorage,
-    ) -> Result<Vec<CheckedPiece>, EngineError> {
+    ) -> Result<(Vec<CheckedPiece>, u64), EngineError> {
         let (scratch, hashes, deltas) = scratch;
+        let mut read_bytes = 0u64;
         let (mut failed_files, mut checked) =
             (BTreeSet::new(), Vec::with_capacity(self.pieces.len()));
         for item in self.pieces {
@@ -121,13 +122,14 @@ impl PieceCheck {
                         && self.blocks.block_loc(*blk).byte < end
                 })
             });
-            let passed = hash_piece(
+            let passed = hash_piece_counted(
                 self.blocks,
                 (item.byte_span, item.block_span, &item.expected, partial),
                 id.0,
                 writes,
                 scratch,
                 store,
+                &mut read_bytes,
             )?;
             if !passed {
                 failed_files.extend(item.completing.iter().map(|(f, _, _)| *f));
@@ -136,7 +138,15 @@ impl PieceCheck {
                 Vec::new()
             } else {
                 let spans = (item.byte_span, item.block_span);
-                block_hashes(self.blocks, spans, id.0, writes, scratch, store)?
+                block_hashes_counted(
+                    self.blocks,
+                    spans,
+                    id.0,
+                    writes,
+                    scratch,
+                    store,
+                    &mut read_bytes,
+                )?
             };
             checked.push((passed, item.piece, item.completing, hashes));
         }
@@ -174,6 +184,6 @@ impl PieceCheck {
         if let Some(mut open) = open {
             deltas.fold(open.take_deltas());
         }
-        err.map_or(Ok(out), Err)
+        err.map_or(Ok((out, read_bytes)), Err)
     }
 }
