@@ -137,3 +137,35 @@ fn v2_keeps_every_v1_field() -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+
+#[test]
+fn static_legend_covers_every_schema_v2_array_and_length() -> Result<(), Box<dyn std::error::Error>>
+{
+    let doc = parse(crate::stats::legend::TELEMETRY_LEGEND_JSON.as_bytes())?;
+    assert_eq!(doc.pointer("/schema_version").and_then(tr_codec::json::Value::as_u64), Some(2));
+    let arrays = doc
+        .get("arrays")
+        .and_then(tr_codec::json::Value::as_object)
+        .ok_or("arrays")?;
+    let v2 = rendered()?;
+    let schema_arrays: BTreeMap<String, usize> = v2
+        .into_iter()
+        .filter_map(|((s, f), len)| len.map(|n| (format!("{s}/{f}"), n)))
+        .collect();
+    assert_eq!(arrays.len(), schema_arrays.len(), "legend array count mismatch");
+    for (key, len) in schema_arrays {
+        let entry = arrays
+            .get(&key)
+            .and_then(tr_codec::json::Value::as_object)
+            .ok_or_else(|| format!("missing legend entry for {key}"))?;
+        assert_eq!(
+            entry.get("len").and_then(tr_codec::json::Value::as_u64),
+            Some(len as u64),
+            "length mismatch for {key}"
+        );
+        if let Some(labels) = entry.get("labels").and_then(tr_codec::json::Value::as_array) {
+            assert_eq!(labels.len(), len, "labels length mismatch for {key}");
+        }
+    }
+    Ok(())
+}

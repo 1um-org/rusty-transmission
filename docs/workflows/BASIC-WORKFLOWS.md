@@ -151,7 +151,7 @@ must keep **Section 1 (Basic Common Usage)** green end-to-end — basic usage is
     `utp_buffered_bytes_{now,peak}` (receive and send queues), outbound `dials_{tcp,utp}_{ok,err,timeout}`, and `peer_disconnects_by_reason[8]`.
   - `swarm`: `upload_queue_depth_{now,peak}`, `upload_credit_capped`, `upload_blocks_served`, `unchoked_peers_now`,
     `block_requests_{sent,cancelled,timed_out}`, `peer_snubs`, and `metadata_{serves,serve_bytes,rejects}`.
-- **Array indices:**
+- **Array indices:** (Full static reference in `docs/TELEMETRY-LEGEND.md` and `TELEMETRY_LEGEND_JSON`.)
   - `process.rss_kib_48h_{min,max}[48]`: 48-hour min/max RSS rings at slot `(unix_s / 3600) % 48` (current slot from
     `meta.captured_unix_s`; stale slots cleared on hour advance, zero-min and clock-regression guarded).
   - `reactor_disk.disk_jobs_by_kind[8]`: `Read` (other), `Verify`, `DurableWrite` (writes and fsync), `Io`,

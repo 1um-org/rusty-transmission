@@ -6,6 +6,8 @@ use tr_codec::json::state_files::{encode_stats_json, parse_stats_benc, parse_sta
 use crate::seams::ClockMode;
 
 pub mod json;
+#[path = "stats/telemetry_legend.rs"]
+pub mod legend;
 pub mod proc;
 pub mod telemetry;
 
