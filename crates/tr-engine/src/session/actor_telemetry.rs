@@ -196,7 +196,12 @@ impl SessionActor {
         let Some(sample) = sample else {
             return;
         };
-        if cfg!(target_os = "linux") && sample == ProcSample::default() {
+        if cfg!(target_os = "linux")
+            && sample.rss_kib == 0
+            && sample.threads_now == 0
+            && sample.fds_now == 0
+            && sample.vm_size_kib_now == 0
+        {
             return;
         }
         let now = u64::try_from(self.inbox.seams.clock.now_unix()).unwrap_or(0);

@@ -23,7 +23,7 @@ pub struct ProcSample {
     pub cpu_sys_ticks: u64,
     /// OS error of the last `/proc/self/io` read; 0 when it was readable.
     pub io_read_errno: u64,
-    /// Ticks per second of the `cpu_*_ticks` counters; 0 when unknown.
+    /// Ticks per second of the `cpu_*_ticks` counters (never 0; falls back to 100 if unknown).
     pub clk_tck: u64,
     /// Context switches summed over the live threads; `ctxt_switches_*` cover only the first.
     pub task_ctxt_switches_voluntary: u64,
@@ -143,6 +143,20 @@ fn parse_auxv_clk_tck(auxv: &[u8]) -> u64 {
         .unwrap_or(0)
 }
 
+/// Clock ticks per second via `sysconf(_SC_CLK_TCK)`, `/proc/self/auxv`, or `100`.
+fn clk_tck() -> u64 {
+    let ticks = nix::unistd::sysconf(nix::unistd::SysconfVar::CLK_TCK)
+        .ok()
+        .flatten()
+        .and_then(|v| u64::try_from(v).ok())
+        .filter(|&v| v > 0);
+    if let Some(t) = ticks {
+        return t;
+    }
+    let auxv = std::fs::read("/proc/self/auxv").map_or(0, |a| parse_auxv_clk_tck(&a));
+    if auxv > 0 { auxv } else { 100 }
+}
+
 /// Sums `(voluntary, nonvoluntary)` switches over `<tasks>/<tid>/status`.
 fn task_switches(tasks: &std::path::Path) -> (u64, u64) {
     let Ok(entries) = std::fs::read_dir(tasks) else {
@@ -201,7 +215,7 @@ pub fn sample_proc_self() -> ProcSample {
         cpu_user_ticks,
         cpu_sys_ticks,
         io_read_errno: io_read_errno.map_or(0, |e| u64::from(e.unsigned_abs())),
-        clk_tck: std::fs::read("/proc/self/auxv").map_or(0, |a| parse_auxv_clk_tck(&a)),
+        clk_tck: clk_tck(),
         task_ctxt_switches_voluntary: task_voluntary,
         task_ctxt_switches_nonvoluntary: task_nonvoluntary,
     }

@@ -111,13 +111,26 @@ fn read_capped_bounds_and_tolerates_missing() -> Result<(), std::io::Error> {
 #[test]
 fn sample_is_sane() {
     let s = sample_proc_self();
+    assert!(s.clk_tck > 0, "clk_tck must never be 0");
     if cfg!(target_os = "linux") {
         assert!(s.rss_kib > 0 && s.threads_now > 0 && s.fds_now > 0);
     } else {
         let no_procfs = ProcSample {
             io_read_errno: 2, // ENOENT
+            clk_tck: clk_tck(),
             ..ProcSample::default()
         };
         assert_eq!(s, no_procfs);
+    }
+}
+
+#[test]
+fn clk_tck_matches_sysconf_or_positive_fallback() {
+    let ticks = clk_tck();
+    assert!(ticks > 0);
+    if let Ok(Some(sys)) = nix::unistd::sysconf(nix::unistd::SysconfVar::CLK_TCK)
+        && sys > 0
+    {
+        assert_eq!(ticks, sys as u64);
     }
 }
