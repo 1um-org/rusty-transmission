@@ -31,11 +31,13 @@ impl SessionActor {
             .any(|&pid| book.get(pid).is_some_and(|peer| peer.pieces.pending() > 0))
     }
 
-    /// Whether `torrent_get` reports a non-zero `error` for this torrent.
-    pub(in crate::session::actor) fn reports_error(&self, entry: &TorrentEntry) -> bool {
+    /// Returns `(has_local_error, has_tracker_error)` for this torrent.
+    pub(in crate::session::actor) fn error_flags(&self, entry: &TorrentEntry) -> (bool, bool) {
         let announcer = &self.network.discovery.announcer;
-        entry.flags.local_error.is_some()
-            || announcer.tracker_error(entry.torrent.info_hash).is_some()
+        (
+            entry.flags.local_error.is_some(),
+            announcer.tracker_error(entry.torrent.info_hash).is_some(),
+        )
     }
 
     pub(super) fn fill_scratch<'a>(

@@ -17,7 +17,8 @@ const fn a(k: &'static str, n: usize) -> (&'static str, Option<usize>) {
 const SCHEMA: [(&str, Keys); 8] = [
     ("meta", &[s("schema_version"), s("boot_unix_s"), s("uptime_s"), s("captured_unix_s"),
         s("torrents_active"), s("torrents_paused"), s("torrents_seeding"),
-        s("torrents_downloading"), s("torrents_errored"), s("torrents_total"),
+        s("torrents_downloading"), s("torrents_errored"), s("torrents_errored_tracker"),
+        s("torrents_errored_local"), s("torrents_total"),
         s("torrents_queued"), s("torrents_verifying"), s("torrents_relocating"), s("torrents_stalled"),
         s("cfg_peer_limit_global"), s("cfg_peer_limit_per_torrent"), s("cfg_cache_size_mib"),
         s("cfg_upload_slots_per_torrent"), s("cfg_encryption_mode"), s("cfg_utp_enabled"),

@@ -298,3 +298,73 @@ async fn slow_handler_is_attributed_even_when_it_only_waits() -> R {
     assert_eq!((t.handler_wall_max_ms, t.reactor_busy_ms), (250, 0));
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn torrents_errored_splits_tracker_and_local_errors() -> R {
+    use crate::discovery::{
+        TrackerErrorKind,
+        announcer::{AnnounceEvent, TrackerFailure},
+    };
+    use crate::session::on_peer::PeerBook;
+    use tr_codec::metainfo::AnnounceList;
+
+    let clock = ManualClock::new(200_000_000);
+    let (mut actor, tmp) = make_actor(&clock, "tel_err_split")?;
+    let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+    let now = clock.now_millis() / 1000;
+    let mut hashes = Vec::new();
+    for tag in [1u8, 2, 3, 4] {
+        let mut meta = PeerBook::sample_meta(tag, false);
+        meta.piece_count = 1;
+        meta.pieces = vec![[tag; 20]];
+        meta.total_size = 16_384;
+        if let Some(f) = meta.files.first_mut() {
+            f.length = 16_384;
+            f.end_piece = 1;
+        }
+        let hash = meta.info_hash.ok_or("hash")?;
+        let id = actor
+            .inbox
+            .state
+            .torrents
+            .add(PeerBook::add_params(hash, Some(meta), &dl, now))?;
+        hashes.push((id, hash));
+    }
+    let fail = || {
+        Err(TrackerFailure {
+            kind: TrackerErrorKind::TimedOut,
+        })
+    };
+    let list = AnnounceList::from_tiers(&[vec!["http://tracker.example/tr".to_owned()]]);
+    let mut rng = crate::seams::RngMode::Seeded(7);
+    let [(_, _clean), (id_local, _), (_, h_tracker), (id_both, h_both)] =
+        <[_; 4]>::try_from(hashes).map_err(|_| "4 torrents")?;
+    if let Some(e) = actor.inbox.state.torrents.torrents.get_mut(&id_local) {
+        e.flags.local_error = Some("disk full".into());
+    }
+    if let Some(e) = actor.inbox.state.torrents.torrents.get_mut(&id_both) {
+        e.flags.local_error = Some("permission denied".into());
+    }
+    for h in [h_tracker, h_both] {
+        let ann = &mut actor.network.discovery.announcer;
+        ann.register(h, &list, now);
+        ann.queue_event(h, AnnounceEvent::Started, now);
+        let due = ann
+            .tick(now)
+            .announces
+            .into_iter()
+            .find(|a| a.tier.info_hash == h)
+            .ok_or("due")?;
+        assert!(ann.finish_announce(&due, fail(), now, &mut rng));
+    }
+    let v = parse(
+        actor
+            .telemetry_json(&RpcTelemetrySnapshot::default())
+            .as_bytes(),
+    )?;
+    assert_eq!(u64_at(&v, "/meta/torrents_total"), Some(4));
+    assert_eq!(u64_at(&v, "/meta/torrents_errored"), Some(3));
+    assert_eq!(u64_at(&v, "/meta/torrents_errored_local"), Some(2));
+    assert_eq!(u64_at(&v, "/meta/torrents_errored_tracker"), Some(2));
+    Ok(())
+}

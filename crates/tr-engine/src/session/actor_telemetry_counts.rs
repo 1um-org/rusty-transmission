@@ -13,7 +13,10 @@ impl SessionActor {
         let now = self.inbox.seams.clock.now_unix();
         for e in self.inbox.state.torrents.torrents.values() {
             m.torrents_total += 1;
-            m.torrents_errored += u64::from(self.reports_error(e));
+            let (local, tracker) = self.error_flags(e);
+            m.torrents_errored += u64::from(local || tracker);
+            m.torrents_errored_tracker += u64::from(tracker);
+            m.torrents_errored_local += u64::from(local);
             match e.torrent.state {
                 TorrentState::Stopped => m.torrents_paused += 1,
                 TorrentState::Running => {

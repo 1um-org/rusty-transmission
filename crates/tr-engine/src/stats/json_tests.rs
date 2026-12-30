@@ -18,7 +18,8 @@ const SECTIONS: [&str; 8] = [
 
 #[rustfmt::skip]
 const REQUIRED_PTRS: &[&str] = &[
-    "/meta/boot_unix_s", "/meta/cfg_peer_limit_global", "/meta/cfg_peer_limit_per_torrent",
+    "/meta/boot_unix_s", "/meta/torrents_errored", "/meta/torrents_errored_tracker",
+    "/meta/torrents_errored_local", "/meta/cfg_peer_limit_global", "/meta/cfg_peer_limit_per_torrent",
     "/meta/cfg_cache_size_mib", "/meta/cfg_upload_slots_per_torrent", "/meta/cfg_encryption_mode",
     "/meta/cfg_utp_enabled", "/meta/cfg_dht_enabled", "/process/io_bytes_available",
     "/process/rss_ring_hour", "/process/rss_anon_kib_now", "/process/rss_anon_kib_peak",
@@ -186,8 +187,17 @@ fn additive_fields_serialize_nonzero_values() -> TestResult {
         rpc_healthcheck_probes: 15,
         ..RpcTelemetrySnapshot::default()
     };
-    let v = parse(to_json(&t, &MetaSnapshot::default(), &rpc).as_bytes())?;
+    let meta = MetaSnapshot {
+        torrents_errored: 3,
+        torrents_errored_tracker: 2,
+        torrents_errored_local: 1,
+        ..MetaSnapshot::default()
+    };
+    let v = parse(to_json(&t, &meta, &rpc).as_bytes())?;
     for (ptr, want) in [
+        ("/meta/torrents_errored", 3u64),
+        ("/meta/torrents_errored_tracker", 2),
+        ("/meta/torrents_errored_local", 1),
         ("/process/io_bytes_available", 1u64),
         ("/process/rss_ring_hour", 497_123),
         ("/process/logical_disk_read_bytes", 11),
