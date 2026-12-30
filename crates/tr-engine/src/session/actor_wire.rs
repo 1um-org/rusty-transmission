@@ -271,7 +271,7 @@ impl SessionActor {
             }
         }
         after.note(peer, torrent, avail_changed, is_read && need_refill);
-        if drained {
+        if drained && !self.work.upload_queue.is_empty() {
             self.pump_uploads();
         }
         Ok(true)

@@ -101,7 +101,7 @@ impl UtpMux for Mux {
     }
 
     fn utp_read_drained(&mut self, conn_id: UtpConnectionId) {
-        self.apply(conn_id, |conn, _, _, _, _| conn.read_drained());
+        self.apply(conn_id, |conn, _, _, _, _| conn.read_drained_quiet());
         self.report(conn_id, Outcome::Active);
         self.apply(conn_id, Connection::issue_ack);
     }

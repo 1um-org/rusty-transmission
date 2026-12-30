@@ -53,10 +53,15 @@ impl Retry {
     }
 }
 
+const UTP_DRAIN_MIN_CHUNKS: usize = 24;
+const UTP_DRAIN_MIN_BYTES: usize = 32 * 1024;
+
 pub(super) struct UtpIo {
     pub(super) stream: UtpStream,
     chunk: Bytes,
-    drained: bool,
+    chunk_len: usize,
+    drained_chunks: usize,
+    drained_bytes: usize,
     drain_retry: Retry,
     pub(super) write_retry: Retry,
 }
@@ -66,14 +71,26 @@ impl UtpIo {
         Self {
             stream,
             chunk: Bytes::new(),
-            drained: false,
+            chunk_len: 0,
+            drained_chunks: 0,
+            drained_bytes: 0,
             drain_retry: Retry::default(),
             write_retry: Retry::default(),
         }
     }
 
+    fn note_chunk_finished(&mut self) {
+        self.drained_chunks = self.drained_chunks.saturating_add(1);
+        self.drained_bytes = self.drained_bytes.saturating_add(self.chunk_len);
+        self.chunk_len = 0;
+    }
+
+    fn should_notify_drained(&self) -> bool {
+        self.drained_chunks >= UTP_DRAIN_MIN_CHUNKS || self.drained_bytes >= UTP_DRAIN_MIN_BYTES
+    }
+
     pub(super) fn poll_drained(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        if !self.drained {
+        if !self.should_notify_drained() {
             return Poll::Ready(Ok(()));
         }
         if self.drain_retry.waiting(cx) {
@@ -81,7 +98,7 @@ impl UtpIo {
         }
         let result = self.drain_retry.poll_result(cx, self.stream.read_drained());
         if matches!(result, Poll::Ready(Ok(()))) {
-            self.drained = false;
+            (self.drained_chunks, self.drained_bytes) = (0, 0);
         }
         result
     }
@@ -100,13 +117,16 @@ impl UtpIo {
             let Some(chunk) = std::task::ready!(next.poll(cx)) else {
                 return Poll::Ready(Ok(()));
             };
+            self.chunk_len = chunk.len();
             self.chunk = chunk;
         }
         loop {
             let len = self.chunk.len().min(buf.remaining());
             buf.put_slice(&self.chunk.split_to(len));
             let chunk_finished = self.chunk.is_empty();
-            self.drained |= chunk_finished;
+            if chunk_finished {
+                self.note_chunk_finished();
+            }
             if !chunk_finished || buf.remaining() == 0 {
                 break;
             }
@@ -114,6 +134,7 @@ impl UtpIo {
             let Ok(next) = self.stream.try_recv() else {
                 break;
             };
+            self.chunk_len = next.len();
             self.chunk = next;
         }
         Poll::Ready(Ok(()))
@@ -156,9 +177,10 @@ impl UtpIo {
                 return Poll::Ready(Ok(false));
             };
             if chunk.is_empty() {
-                self.drained = true;
+                self.drained_chunks = self.drained_chunks.saturating_add(1);
                 continue;
             }
+            self.chunk_len = chunk.len();
             self.chunk = chunk;
         }
         let before = buf.len();
@@ -188,12 +210,17 @@ impl UtpIo {
             buf.extend_from_slice(&self.chunk.split_to(take));
             rem -= take;
             let finished = self.chunk.is_empty();
-            self.drained |= finished;
+            if finished {
+                self.note_chunk_finished();
+            }
             if !finished {
                 break;
             }
             match next {
-                Some(chunk) if !chunk.is_empty() => self.chunk = chunk,
+                Some(chunk) if !chunk.is_empty() => {
+                    self.chunk_len = chunk.len();
+                    self.chunk = chunk;
+                }
                 _ => break,
             }
         }

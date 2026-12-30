@@ -21,6 +21,7 @@ pub use io_transport::PeerTransport;
 pub(crate) use io_transport::{READ_CHUNK, framed_ready_len};
 
 const MAX_PENDING_WRITES: usize = 256;
+const CONTROL_WRITE_COALESCE_BYTES: usize = 4096;
 
 pub struct PeerIo {
     connection: PeerConnection,
@@ -31,6 +32,7 @@ pub struct PeerIo {
     read_allowance: usize,
     write_allowance: usize,
     queued_bytes: usize,
+    pending_control_written: usize,
     outbound: VecDeque<QueuedWrite>,
     flushing: bool,
     framed: bool,
@@ -77,6 +79,7 @@ impl PeerIo {
             read_allowance: 0,
             write_allowance: 0,
             queued_bytes: 0,
+            pending_control_written: 0,
             outbound: VecDeque::new(),
             flushing: false,
             framed: false,
@@ -95,13 +98,76 @@ impl PeerIo {
 
     pub async fn run(mut self) {
         let error = self.pump().await.err();
-        self.transport.close();
         let peer = self.connection.id;
+        let pending = std::mem::take(&mut self.pending_control_written);
+        if pending != 0 {
+            let ev = PeerIoEvent::Written {
+                peer,
+                bytes: pending,
+                upload_credit: 0,
+                piece_bytes: 0,
+            };
+            let _ = send_event(&self.channels.events, ev).await;
+        }
+        self.transport.close();
         let _ = send_event(&self.channels.events, PeerIoEvent::Closed { peer, error }).await;
     }
 
+    async fn flush_control_written(&mut self) -> io::Result<()> {
+        let bytes = std::mem::take(&mut self.pending_control_written);
+        if bytes != 0 {
+            let peer = self.connection.id;
+            let ev = PeerIoEvent::Written {
+                peer,
+                bytes,
+                upload_credit: 0,
+                piece_bytes: 0,
+            };
+            send_event(&self.channels.events, ev).await?;
+        }
+        Ok(())
+    }
+
+    async fn send_read(&mut self, bytes: Bytes) -> io::Result<()> {
+        self.flush_control_written().await?;
+        let peer = self.connection.id;
+        send_event(&self.channels.events, PeerIoEvent::Read { peer, bytes }).await
+    }
+
+    async fn report_write(&mut self, bytes: usize) -> io::Result<()> {
+        let (upload_credit, piece_bytes) = self.commit_write(bytes);
+        let peer = self.connection.id;
+        if upload_credit == 0 && piece_bytes == 0 {
+            let total = self.pending_control_written.saturating_add(bytes);
+            if self.write_allowance == usize::MAX
+                && self.outbound.is_empty()
+                && bytes > 4
+                && total < CONTROL_WRITE_COALESCE_BYTES
+            {
+                self.pending_control_written = total;
+                return Ok(());
+            }
+            self.pending_control_written = 0;
+            let ev = PeerIoEvent::Written {
+                peer,
+                bytes: total,
+                upload_credit: 0,
+                piece_bytes: 0,
+            };
+            return send_event(&self.channels.events, ev).await;
+        }
+        self.flush_control_written().await?;
+        let ev = PeerIoEvent::Written {
+            peer,
+            bytes,
+            upload_credit,
+            piece_bytes,
+        };
+        send_event(&self.channels.events, ev).await
+    }
+
     async fn pump(&mut self) -> io::Result<()> {
-        let (mut read_buf, mut frame_rem, peer) = (BytesMut::new(), 0usize, self.connection.id);
+        let (mut read_buf, mut frame_rem) = (BytesMut::new(), 0usize);
         if self.framed && !self.prefetched.is_empty() {
             read_buf.extend_from_slice(&self.prefetched);
             self.prefetched = Bytes::new();
@@ -111,7 +177,7 @@ impl PeerIo {
                 let n = self.prefetched.len().min(self.read_allowance);
                 let bytes = self.prefetched.split_to(n);
                 self.read_allowance = self.read_allowance.saturating_sub(bytes.len());
-                send_event(&self.channels.events, PeerIoEvent::Read { peer, bytes }).await?;
+                self.send_read(bytes).await?;
                 continue;
             }
             while let Ok(cmd) = self.channels.commands.try_recv() {
@@ -120,13 +186,16 @@ impl PeerIo {
                 }
                 self.command(cmd)?;
             }
+            if self.write_allowance != usize::MAX {
+                self.flush_control_written().await?;
+            }
             if self.framed && !read_buf.is_empty() {
                 let ready = framed_ready_len(&read_buf, self.read_allowance, &mut frame_rem);
                 if ready != 0 {
                     let bytes = read_buf.split_to(ready).freeze();
                     release_empty_utp_buf(&mut read_buf, self.transport.is_utp());
                     self.read_allowance = self.read_allowance.saturating_sub(bytes.len());
-                    send_event(&self.channels.events, PeerIoEvent::Read { peer, bytes }).await?;
+                    self.send_read(bytes).await?;
                     continue;
                 }
             }
@@ -145,13 +214,9 @@ impl PeerIo {
                     match io? {
                         Progress::Read(bytes) => {
                             self.read_allowance = self.read_allowance.saturating_sub(bytes.len());
-                            send_event(&self.channels.events, PeerIoEvent::Read { peer, bytes }).await?;
+                            self.send_read(bytes).await?;
                         }
-                        Progress::Write(bytes) => {
-                            let (upload_credit, piece_bytes) = self.commit_write(bytes);
-                            let ev = PeerIoEvent::Written { peer, bytes, upload_credit, piece_bytes };
-                            send_event(&self.channels.events, ev).await?;
-                        }
+                        Progress::Write(bytes) => self.report_write(bytes).await?,
                         Progress::Eof => return Ok(()),
                     }
                 }

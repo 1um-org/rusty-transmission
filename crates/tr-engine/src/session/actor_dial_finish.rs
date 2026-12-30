@@ -40,14 +40,21 @@ impl SessionActor {
 
     pub(in crate::session::actor) fn on_utp_command(
         &mut self,
-        cmd: UtpCommand,
+        first: UtpCommand,
     ) -> Result<(), EngineError> {
         let now = self.now_utp();
-        if let Err(UtpCmdErr::Fail(id)) = apply_utp_command(&mut self.network.utp, cmd, now) {
-            match self.find_utp_peer(id) {
-                Some(peer) => self.disconnect_with(peer, DisconnectReason::IoError),
-                None => close_conn(&mut self.network.utp, id, now),
+        let mut next = Some(first);
+        for i in 0..32 {
+            let Some(cmd) = next else { break };
+            if let Err(UtpCmdErr::Fail(id)) = apply_utp_command(&mut self.network.utp, cmd, now) {
+                match self.find_utp_peer(id) {
+                    Some(peer) => self.disconnect_with(peer, DisconnectReason::IoError),
+                    None => close_conn(&mut self.network.utp, id, now),
+                }
             }
+            next = (i + 1 < 32 && !self.work.closing)
+                .then(|| self.network.utp_commands.try_recv().ok())
+                .flatten();
         }
         let events = self.network.utp.drain_events();
         self.on_utp_events(events)

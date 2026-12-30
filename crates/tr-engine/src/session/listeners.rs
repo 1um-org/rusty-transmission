@@ -139,9 +139,7 @@ impl UdpMux for Ingress {
         self.packet(UdpProtocol::Utp, source, packet)
     }
 
-    fn issue_deferred_acks(&mut self) {
-        let _ = self.0.try_send(UdpIngress::DeferredAcks);
-    }
+    fn issue_deferred_acks(&mut self) {}
 }
 
 pub(super) type SnapshotOut = (bool, Result<SyncBatchReport, EngineError>);

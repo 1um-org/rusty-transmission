@@ -5,7 +5,7 @@ use bytes::Bytes;
 use super::{Connection, Outcome, Phase};
 use crate::peer::utp::UtpTelemetry;
 use crate::peer::utp::pkt::{HEADER_LEN, Packet, PacketKind, timestamp};
-use crate::peer::utp::reorder::{Insert, ReceiveQueue};
+use crate::peer::utp::reorder::{Insert, RECEIVE_WINDOW, ReceiveQueue};
 
 impl Connection {
     /// Handles one decoded packet; `bytes` is the datagram `packet` borrows from.
@@ -154,11 +154,20 @@ impl Connection {
     }
 
     pub fn read_drained(&mut self) {
+        self.read_drained_inner(true);
+    }
+
+    pub fn read_drained_quiet(&mut self) {
+        self.read_drained_inner(false);
+    }
+
+    fn read_drained_inner(&mut self, always_ack: bool) {
         let queued_chunks = self
             .feed
             .max_capacity()
             .saturating_sub(self.feed.capacity());
-        if self.rx.read_drained(queued_chunks) {
+        let constrained = always_ack || self.last_window.is_some_and(|w| w < RECEIVE_WINDOW / 2);
+        if self.rx.read_drained(queued_chunks) && constrained {
             self.ack_pending = true;
         }
     }

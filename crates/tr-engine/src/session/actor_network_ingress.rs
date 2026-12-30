@@ -47,6 +47,9 @@ impl SessionActor {
                 self.tracker_udp_result(outcome);
             }
         }
+        if had_datagram {
+            self.network.utp.issue_deferred_acks();
+        }
         let events = self.network.utp.drain_events();
         let did_work = had_datagram || !events.is_empty();
         self.on_utp_events(events)?;

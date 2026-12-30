@@ -288,3 +288,54 @@ async fn idle_utp_read_buf_stays_zero_until_bytes_arrive_and_releases_after_drai
     assert!(matches!(cmd.command, UtpStreamCmd::ReadDrained));
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn small_control_writes_coalesce_until_read_and_never_drop_bytes() -> TestResult {
+    use tokio::io::AsyncReadExt as _;
+
+    let (mut io, mut server, mailbox, mut events) = make_framed_io(Bytes::new()).await?;
+    let drive = async {
+        mailbox.try_send(PeerIoCommand::Bandwidth {
+            read: usize::MAX,
+            write: usize::MAX,
+        })?;
+        for idx in 0u32..4 {
+            let mut req = Vec::with_capacity(17);
+            req.extend_from_slice(&13u32.to_be_bytes());
+            req.push(6);
+            req.extend_from_slice(&idx.to_be_bytes());
+            req.extend_from_slice(&0u32.to_be_bytes());
+            req.extend_from_slice(&16_384u32.to_be_bytes());
+            mailbox.try_send(PeerIoCommand::Write {
+                data: Bytes::from(req),
+                upload_credit: 0,
+                is_piece: false,
+            })?;
+        }
+        let mut got = [0u8; 68];
+        server.read_exact(&mut got).await?;
+        assert!(matches!(
+            events.try_recv(),
+            Err(tokio::sync::mpsc::error::TryRecvError::Empty)
+        ));
+        server.write_all(&[0, 0, 0, 1, 0]).await?;
+        let first = events.recv().await.ok_or("expected coalesced Written")?;
+        assert!(matches!(
+            first,
+            PeerIoEvent::Written {
+                bytes: 68,
+                upload_credit: 0,
+                piece_bytes: 0,
+                ..
+            }
+        ));
+        let second = events.recv().await.ok_or("expected Read after Written")?;
+        assert!(matches!(second, PeerIoEvent::Read { ref bytes, .. } if bytes.as_ref() == [0, 0, 0, 1, 0]));
+        mailbox.try_send(PeerIoCommand::Close)?;
+        Ok::<(), Box<dyn std::error::Error>>(())
+    };
+    let (pump_res, drive_res) = tokio::join!(io.pump(), drive);
+    pump_res?;
+    drive_res?;
+    Ok(())
+}
