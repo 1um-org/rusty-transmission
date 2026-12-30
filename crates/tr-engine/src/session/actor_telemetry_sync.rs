@@ -140,6 +140,11 @@ impl SessionActor {
         }
         self.telemetry.process.mem_metainfo_bytes = meta_bytes;
         self.telemetry.process.mem_torrent_buffers_bytes = buf_bytes;
+        self.telemetry.process.mem_block_pool_bytes = (self.inbox.state.blocks.used_bytes() as u64)
+            .saturating_add(self.inbox.state.blocks.spare_bytes());
+        self.telemetry.process.mem_peer_buffers_bytes = self.network.book.memory_bytes();
+        self.telemetry.process.mem_peer_mgr_bytes = self.network.manager.memory_bytes();
+        self.telemetry.process.mem_blocklist_bytes = self.inbox.state.blocklist.memory_bytes();
         let (enters, clears, skips) = self.inbox.state.tel.take_preserve();
         let uq_now = self.work.upload_queue.len() as u64;
         let peak = self.work.upload_queue_peak.max(uq_now);

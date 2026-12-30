@@ -28,7 +28,10 @@ const REQUIRED_PTRS: &[&str] = &[
     "/process/io_read_bytes", "/process/io_write_bytes", "/process/logical_disk_read_bytes",
     "/process/logical_disk_write_bytes", "/process/vm_data_kib_now", "/process/vm_size_kib_now",
     "/process/mem_metainfo_bytes", "/process/mem_torrent_buffers_bytes",
-    "/reactor_disk/reactor_busy_ms",
+    "/process/mem_block_pool_bytes", "/process/mem_peer_buffers_bytes",
+    "/process/mem_peer_mgr_bytes", "/process/mem_blocklist_bytes",
+    "/reactor_disk/reactor_busy_ms", "/reactor_disk/reactor_wakeups",
+    "/reactor_disk/reactor_empty_wakeups",
     "/reactor_disk/block_cache_bytes_now", "/reactor_disk/block_cache_bytes_peak",
     "/reactor_disk/block_cache_hits", "/reactor_disk/block_cache_misses",
     "/reactor_disk/block_cache_evictions", "/reactor_disk/block_pool_spare_bytes",
@@ -169,6 +172,12 @@ fn additive_fields_serialize_nonzero_values() -> TestResult {
     t.process.vm_size_kib_now = 22;
     t.process.mem_metainfo_bytes = 23;
     t.process.mem_torrent_buffers_bytes = 24;
+    t.process.mem_block_pool_bytes = 37;
+    t.process.mem_peer_buffers_bytes = 38;
+    t.process.mem_peer_mgr_bytes = 39;
+    t.process.mem_blocklist_bytes = 40;
+    t.reactor_disk.reactor_wakeups = 41;
+    t.reactor_disk.reactor_empty_wakeups = 42;
     t.discovery.tracker_udp_connect_coalesced = 25;
     t.discovery.dht_inbound_queries = 26;
     t.discovery.dht_inbound_rate_limit_drops = 27;
@@ -230,6 +239,12 @@ fn additive_fields_serialize_nonzero_values() -> TestResult {
         ("/process/vm_size_kib_now", 22),
         ("/process/mem_metainfo_bytes", 23),
         ("/process/mem_torrent_buffers_bytes", 24),
+        ("/process/mem_block_pool_bytes", 37),
+        ("/process/mem_peer_buffers_bytes", 38),
+        ("/process/mem_peer_mgr_bytes", 39),
+        ("/process/mem_blocklist_bytes", 40),
+        ("/reactor_disk/reactor_wakeups", 41),
+        ("/reactor_disk/reactor_empty_wakeups", 42),
         ("/discovery/tracker_udp_connect_coalesced", 25),
         ("/discovery/dht_inbound_queries", 26),
         ("/discovery/dht_inbound_rate_limit_drops", 27),

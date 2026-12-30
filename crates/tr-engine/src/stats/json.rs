@@ -91,10 +91,9 @@ macro_rules! section {
     };
 }
 
-pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySnapshot) -> String {
-    let mut out = String::with_capacity(8192);
+fn write_meta(out: &mut String, meta: &MetaSnapshot) {
     out.push_str("{\"meta\":{\"schema_version\":");
-    push_u64(&mut out, u64::from(TELEMETRY_SCHEMA_VERSION));
+    push_u64(out, u64::from(TELEMETRY_SCHEMA_VERSION));
     out.push_str(",\"privacy_profile\":");
     out.push_str(match meta.privacy_profile {
         PrivacyProfile::UpstreamCompat => "\"upstream_compat\"",
@@ -106,7 +105,7 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
     out.push('"');
     let mut first = false;
     write_nums(
-        &mut out,
+        out,
         &mut first,
         &[
             "boot_unix_s",
@@ -158,6 +157,11 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
         ],
     );
     out.push_str("},");
+}
+
+pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySnapshot) -> String {
+    let mut out = String::with_capacity(8192);
+    write_meta(&mut out, meta);
     section!(out, "process", telemetry.process;
         bool: io_bytes_available;
         u32: rss_ring_hour;
@@ -168,12 +172,14 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
             logical_disk_write_bytes, fds_now, fds_peak, fds_limit_soft, threads_now,
             threads_peak, cpu_user_ticks, cpu_sys_ticks, open_files_now, open_files_peak,
             open_files_hits, open_files_misses, open_files_evict_idle, open_files_evict_cap,
-            vm_data_kib_now, vm_size_kib_now, mem_metainfo_bytes, mem_torrent_buffers_bytes;
+            vm_data_kib_now, vm_size_kib_now, mem_metainfo_bytes, mem_torrent_buffers_bytes,
+            mem_block_pool_bytes, mem_peer_buffers_bytes, mem_peer_mgr_bytes, mem_blocklist_bytes;
         arr: rss_kib_48h_min, rss_kib_48h_max;
     );
     section!(out, "reactor_disk", telemetry.reactor_disk;
         flat: disk_wait_ms_by_kind, disk_run_ms_by_kind;
-        num: tick_lag_max_ms, reactor_busy_ms, disk_queue_depth_now, disk_queue_depth_peak,
+        num: tick_lag_max_ms, reactor_busy_ms, reactor_wakeups, reactor_empty_wakeups,
+            disk_queue_depth_now, disk_queue_depth_peak,
             disk_pool_full_rejects, disk_pool_throttled_trips, disk_pool_throttled_ms,
             disk_pool_throttled_us,
             disk_dropped_skips, disk_worker_failures, block_cache_bytes_now, block_cache_bytes_peak, block_cache_hits,

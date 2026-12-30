@@ -88,6 +88,46 @@ impl PeerManager {
             .and_then(|s| s.candidates.get(&addr))
             .and_then(|c| c.utp_capable)
     }
+    /// Estimated heap bytes across swarm candidates, cooldowns, strikes, and handshake aux.
+    pub fn memory_bytes(&self) -> u64 {
+        let mut total = self
+            .by_conn
+            .len()
+            .saturating_mul(std::mem::size_of::<(PeerConnectionId, TorrentId)>())
+            .saturating_add(
+                self.hs_aux
+                    .utp_prefs
+                    .len()
+                    .saturating_mul(std::mem::size_of::<(SocketAddr, UtpPreference)>()),
+            );
+        for s in self.swarms.values() {
+            total = total
+                .saturating_add(
+                    s.candidates
+                        .len()
+                        .saturating_mul(std::mem::size_of::<(SocketAddr, Candidate)>()),
+                )
+                .saturating_add(
+                    s.connected
+                        .len()
+                        .saturating_mul(std::mem::size_of::<(PeerConnectionId, PeerConnection)>()),
+                )
+                .saturating_add(
+                    s.seed_cooldowns
+                        .len()
+                        .saturating_mul(std::mem::size_of::<(SocketAddr, SeedCooldown)>()),
+                )
+                .saturating_add(
+                    s.short_session_backoff
+                        .len()
+                        .saturating_mul(std::mem::size_of::<(SocketAddr, (u8, Option<i64>))>()),
+                )
+                .saturating_add(s.strikes.memory_bytes());
+        }
+        u64::try_from(total)
+            .unwrap_or(u64::MAX)
+            .saturating_add(self.hs_aux.dh_pool.memory_bytes())
+    }
     pub fn swarm(&self, tor: TorrentId) -> Option<&SwarmState> {
         self.swarms.get(&tor)
     }

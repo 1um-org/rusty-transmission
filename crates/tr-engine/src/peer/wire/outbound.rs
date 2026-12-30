@@ -72,6 +72,10 @@ impl Outbound {
         self.queued.is_empty()
     }
 
+    pub fn queued_bytes(&self) -> usize {
+        self.bytes
+    }
+
     pub fn enqueue(
         &mut self,
         wire: &PeerWire,

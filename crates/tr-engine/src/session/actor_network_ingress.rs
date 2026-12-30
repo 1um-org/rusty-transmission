@@ -6,24 +6,35 @@ use crate::session::actor::{SessionActor, accepts_wire};
 use crate::torrent::state::Privacy;
 
 impl SessionActor {
+    #[cfg(test)]
     pub(in crate::session::actor) fn on_udp(
         &mut self,
         packet: crate::session::listeners::UdpIngress,
     ) -> Result<(), EngineError> {
+        self.on_udp_counted(packet).map(|_| ())
+    }
+
+    pub(in crate::session::actor) fn on_udp_counted(
+        &mut self,
+        packet: crate::session::listeners::UdpIngress,
+    ) -> Result<bool, EngineError> {
         self.on_udp_batch(packet)
     }
 
     fn on_udp_batch(
         &mut self,
         first: crate::session::listeners::UdpIngress,
-    ) -> Result<(), EngineError> {
+    ) -> Result<bool, EngineError> {
         use crate::peer::utp::UtpMux as _;
+        use crate::session::listeners::UdpIngress;
 
         let now = self.now_utp();
         let closing = &self.work.closing;
         let packets = &mut self.network.udp.packets;
         let batch = take_udp_batch(first, || *closing, || packets.try_recv().ok());
+        let mut had_datagram = false;
         for current in batch {
+            had_datagram |= matches!(current, UdpIngress::Datagram { .. });
             let net = &mut self.network;
             if let Some(outcome) = net.discovery.udp_packet(
                 current,
@@ -37,7 +48,9 @@ impl SessionActor {
             }
         }
         let events = self.network.utp.drain_events();
-        self.on_utp_events(events)
+        let did_work = had_datagram || !events.is_empty();
+        self.on_utp_events(events)?;
+        Ok(did_work)
     }
 }
 
@@ -59,7 +72,10 @@ fn take_udp_batch<T>(
 }
 
 impl SessionActor {
-    pub(in crate::session::actor) fn on_dht(&mut self, event: DhtEvent) -> Result<(), EngineError> {
+    pub(in crate::session::actor) fn on_dht_counted(
+        &mut self,
+        event: DhtEvent,
+    ) -> Result<bool, EngineError> {
         let state = &mut self.inbox.state;
         let (torrents, blocklist) = (&state.torrents, &mut state.blocklist);
         let public = |hash| {
@@ -82,8 +98,9 @@ impl SessionActor {
                     blocklist,
                 );
             }
+            return Ok(true);
         }
-        Ok(())
+        Ok(false)
     }
 }
 

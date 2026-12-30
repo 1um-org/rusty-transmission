@@ -48,6 +48,8 @@ pub enum HandlerKind {
 pub struct ReactorDiskTelemetry {
     pub tick_lag_max_ms: u64,
     pub reactor_busy_ms: u64,
+    pub reactor_wakeups: u64,
+    pub reactor_empty_wakeups: u64,
     pub disk_queue_depth_now: u64,
     pub disk_queue_depth_peak: u64,
     pub disk_pool_full_rejects: u64,

@@ -291,4 +291,12 @@ impl PieceIo {
         self.requests.clear();
         self.window = AdaptiveWindow::new();
     }
+
+    pub fn memory_bytes(&self) -> usize {
+        let partial: usize = self.partial.values().map(|f| f.1.len()).sum();
+        self.requests
+            .len()
+            .saturating_mul(std::mem::size_of::<(BlockRequest, u64)>())
+            .saturating_add(partial)
+    }
 }

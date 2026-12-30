@@ -133,7 +133,7 @@ impl SessionActor {
         }
     }
 
-    pub(in crate::session::actor) async fn maybe_retry_rebind(&mut self) {
+    pub(in crate::session::actor) async fn maybe_retry_rebind(&mut self) -> bool {
         if !self.work.closing
             && self.network.port.is_none()
             && let Some((prior_port, at)) = self.network.local.rebind_retry
@@ -141,7 +141,9 @@ impl SessionActor {
         {
             self.network.local.rebind_retry = None;
             self.rollback_network(prior_port).await;
+            return true;
         }
+        false
     }
 
     #[inline(never)]

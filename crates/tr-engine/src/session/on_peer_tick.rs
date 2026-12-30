@@ -43,6 +43,26 @@ impl PeerBook {
             .filter(|p| !p.wire.local_choking)
             .count() as u64
     }
+    /// Estimated heap bytes held by active peer buffers and wire state.
+    pub fn memory_bytes(&self) -> u64 {
+        let mut total = self
+            .peers
+            .len()
+            .saturating_mul(std::mem::size_of::<super::ActivePeer>());
+        for p in self.peers.values() {
+            total = total
+                .saturating_add(p.input.capacity())
+                .saturating_add(p.outbound.queued_bytes())
+                .saturating_add(p.inbound.availability().raw_slice().map_or(0, <[u8]>::len))
+                .saturating_add(p.pieces.memory_bytes())
+                .saturating_add(
+                    p.uploads
+                        .len()
+                        .saturating_mul(std::mem::size_of::<BlockRequest>()),
+                );
+        }
+        u64::try_from(total).unwrap_or(u64::MAX)
+    }
     pub fn stamp_connected(&mut self, id: PeerConnectionId, now_ms: u64) {
         self.last_now_ms = now_ms;
         if let Some(peer) = self.peers.get_mut(&id) {

@@ -53,6 +53,15 @@ impl Blocklist {
     pub fn ranges(&self) -> &[IpRange] {
         &self.ranges
     }
+    /// Allocated backing bytes for the IP range vector.
+    pub fn memory_bytes(&self) -> u64 {
+        u64::try_from(
+            self.ranges
+                .capacity()
+                .saturating_mul(std::mem::size_of::<IpRange>()),
+        )
+        .unwrap_or(u64::MAX)
+    }
     pub fn try_from_codec_ranges(
         enabled: bool,
         ranges: impl IntoIterator<Item = IpRange>,

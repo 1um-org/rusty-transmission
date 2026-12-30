@@ -49,6 +49,17 @@ impl DhKeyPair {
 #[derive(Default)]
 pub struct DhPool(Vec<DhKeyPair>);
 
+impl DhPool {
+    pub fn memory_bytes(&self) -> u64 {
+        u64::try_from(
+            self.0
+                .capacity()
+                .saturating_mul(std::mem::size_of::<DhKeyPair>()),
+        )
+        .unwrap_or(u64::MAX)
+    }
+}
+
 impl fmt::Debug for DhPool {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("DhPool")

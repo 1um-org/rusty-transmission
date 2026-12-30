@@ -44,6 +44,12 @@ impl StrikeMap {
         self.0.get(&ip).is_some_and(|s| s.banned)
     }
 
+    pub fn memory_bytes(&self) -> usize {
+        self.0
+            .len()
+            .saturating_mul(std::mem::size_of::<(IpAddr, Strike)>())
+    }
+
     pub fn len(&self) -> usize {
         self.0.len()
     }

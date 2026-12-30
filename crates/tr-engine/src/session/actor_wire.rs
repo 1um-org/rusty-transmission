@@ -178,7 +178,7 @@ impl SessionActor {
         now: u64,
         now_unix: i64,
         after: &mut Followups,
-    ) -> Result<(), EngineError> {
+    ) -> Result<bool, EngineError> {
         let is_read = matches!(&event, PeerIoEvent::Read { .. });
         let (peer, drained, piece_bytes) = match &event {
             PeerIoEvent::Read { peer, .. } | PeerIoEvent::Closed { peer, .. } => (*peer, false, 0),
@@ -187,12 +187,12 @@ impl SessionActor {
             } => (*peer, true, *piece_bytes as u64),
         };
         let Some(&torrent) = self.network.peers_by_id.get(&peer) else {
-            return Ok(());
+            return Ok(false);
         };
         let torrents = &self.inbox.state.torrents.torrents;
         if !torrents.get(&torrent).is_some_and(accepts_wire) {
             self.disconnect_with(peer, DisconnectReason::StopOrShutdown);
-            return Ok(());
+            return Ok(true);
         }
         let state = &mut self.inbox.state;
         let net = &mut self.network;
@@ -239,7 +239,7 @@ impl SessionActor {
         }
         if self.network.book.get(peer).is_none() {
             self.disconnect_with(peer, DisconnectReason::StopOrShutdown);
-            return Ok(());
+            return Ok(true);
         }
         let (mut need_refill, mut avail_changed) = (false, false);
         if let Ok(events) = events {
@@ -274,7 +274,7 @@ impl SessionActor {
         if drained {
             self.pump_uploads();
         }
-        Ok(())
+        Ok(true)
     }
 }
 

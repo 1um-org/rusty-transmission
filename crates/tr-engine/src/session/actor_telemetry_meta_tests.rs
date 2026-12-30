@@ -251,6 +251,8 @@ async fn actor_run_loop_records_select_arm_reactor_busy_microseconds() -> R {
         actor.tel_aux.reactor_busy_us > 0,
         "expected nonzero select-arm busy microseconds"
     );
+    assert!(actor.tel().reactor_wakeups >= 9);
+    assert_eq!(actor.tel().reactor_empty_wakeups, 0);
     Ok(())
 }
 
@@ -366,5 +368,49 @@ async fn torrents_errored_splits_tracker_and_local_errors() -> R {
     assert_eq!(u64_at(&v, "/meta/torrents_errored"), Some(3));
     assert_eq!(u64_at(&v, "/meta/torrents_errored_local"), Some(2));
     assert_eq!(u64_at(&v, "/meta/torrents_errored_tracker"), Some(2));
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn reactor_empty_wakeups_and_memory_attribution_gauges_report_counts() -> R {
+    use crate::discovery::blocklist::IpRange;
+    use crate::session::listeners::UdpIngress;
+    use tr_codec::IpAddr as CodecIp;
+
+    let clock = ManualClock::new(200_000_000);
+    let (mut actor, _tmp) = make_actor(&clock, "tel_wake_mem")?;
+    assert!(!actor.on_timer_counted()?);
+    assert!(!actor.on_udp_counted(UdpIngress::DeferredAcks)?);
+
+    // Populate block_pool spare, peer_mgr candidate, and blocklist so memory gauges stay > 0.
+    let buf = actor.inbox.state.blocks.allocate(16_384)?;
+    actor.inbox.state.blocks.reclaim(buf.freeze());
+    let range = IpRange {
+        first: CodecIp::V4([10, 0, 0, 1]),
+        second: CodecIp::V4([10, 0, 0, 2]),
+    };
+    actor.inbox.state.blocklist =
+        crate::discovery::blocklist::Blocklist::try_from_codec_ranges(true, [range])?;
+    actor
+        .network
+        .manager
+        .register_torrent(crate::torrent::TorrentId(1), None);
+    let addr = std::net::SocketAddr::from(([198, 51, 100, 7], 51413));
+    let added = actor.network.manager.add_candidate(
+        crate::torrent::TorrentId(1),
+        addr,
+        crate::peer::PeerSource::Pex,
+        &actor.inbox.state.blocklist,
+    )?;
+    assert!(added);
+    let v = parse(
+        actor
+            .telemetry_json(&RpcTelemetrySnapshot::default())
+            .as_bytes(),
+    )?;
+    assert!(u64_at(&v, "/process/mem_block_pool_bytes").is_some_and(|n| n >= 16_384));
+    assert!(u64_at(&v, "/process/mem_blocklist_bytes").is_some_and(|n| n > 0));
+    assert!(u64_at(&v, "/process/mem_peer_mgr_bytes").is_some_and(|n| n > 0));
+    assert_eq!(u64_at(&v, "/process/mem_peer_buffers_bytes"), Some(0));
     Ok(())
 }

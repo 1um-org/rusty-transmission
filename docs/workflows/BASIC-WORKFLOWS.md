@@ -135,8 +135,11 @@ must keep **Section 1 (Basic Common Usage)** green end-to-end — basic usage is
     `vm_hwm_kib` (`VmHWM`), `vm_swap_kib_now` (`VmSwap`), and `ctxt_switches_{voluntary,nonvoluntary}`; capped
     `/proc/self/io` `io_{read,write}_bytes` (`0` when unreadable; `io_read_errno` says why, and `logical_disk_*` stays
     valid); `task_ctxt_switches_*` (sum over live threads, so not monotonic) and `clk_tck` for `cpu_*_ticks`;
-    `prev_exit_reason` (`1` = `netns_rejoin`); 48-hour min/max RSS rings.
-  - `reactor_disk`: `reactor_busy_ms` (active `select!`-arm wall time), `block_cache_bytes_{now,peak}`,
+    `prev_exit_reason` (`1` = `netns_rejoin`); heap attribution gauges (`mem_metainfo_bytes`,
+    `mem_torrent_buffers_bytes`, `mem_block_pool_bytes`, `mem_peer_buffers_bytes`, `mem_peer_mgr_bytes`,
+    `mem_blocklist_bytes`); 48-hour min/max RSS rings.
+  - `reactor_disk`: `reactor_busy_ms` (active `select!`-arm wall time), `reactor_wakeups` / `reactor_empty_wakeups`
+    (select wakeups and no-op wakeups), `block_cache_bytes_{now,peak}`,
     `block_cache_{hits,misses,evictions}` (`BlockCache` is a write-staging buffer drained by `take_torrent_blocks`
     before `checked_pieces` becomes true, so `block_cache_hits == 0` under normal operation while
     `block_cache_misses` counts upload lookups on torrents with other unchecked blocks cached),

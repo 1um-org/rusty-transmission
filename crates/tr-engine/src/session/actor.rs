@@ -164,17 +164,15 @@ impl SessionActor {
                 _ = &mut self.inbox.close => break,
                 () = &mut timer => timed!(Timer, async {
                     self.note_tick_lag(armed);
-                    let res = self.on_timer();
-                    if res.is_ok() {
-                        self.maybe_retry_rebind().await;
-                    }
-                    res
+                    let mut worked = self.on_timer_counted()?;
+                    worked |= self.maybe_retry_rebind().await;
+                    Ok(worked)
                 }),
                 command = self.inbox.commands.recv() => {
                     let Some((queued, command)) = command else { break; };
                     timed!(Command, async {
                         self.on_queued_command(queued, command).await;
-                        Ok(())
+                        Ok(true)
                     })
                 }
                 Some(event) = self.work.completed.recv() => timed!(Completion, async {
@@ -182,22 +180,31 @@ impl SessionActor {
                     self.on_completion(event).await;
                     self.work.disk.pump();
                     self.pump_uploads();
-                    Ok(())
+                    Ok(true)
                 }),
                 _ = self.work.disk.wait_next(), if self.work.disk.has_active() => timed!(DiskWait, {
                     self.pump_uploads();
-                    Ok(())
+                    Ok(true)
                 }),
-                Some(ev) = self.network.peers.recv() => timed!(Peer, survive("peer batch", self.on_peer_batch(ev))),
-                Some(pkt) = self.network.udp.packets.recv() => timed!(Udp, survive("udp", self.on_udp(pkt))),
-                Some(cmd) = self.network.utp_commands.recv() => timed!(UtpCommand, survive("utp command", self.on_utp_command(cmd))),
-                Some(res) = self.network.handshakes.join_next() => timed!(Handshake, survive("handshake", self.on_handshake(res))),
-                Some(peer) = self.network.tcp.recv() => timed!(Tcp, survive("tcp", self.on_tcp(peer))),
-                Some(ev) = self.network.dht.recv() => timed!(Dht, survive("dht", self.on_dht(ev))),
+                Some(ev) = self.network.peers.recv() => timed!(Peer, survive_worked("peer batch", self.on_peer_batch_counted(ev))),
+                Some(pkt) = self.network.udp.packets.recv() => timed!(Udp, survive_worked("udp", self.on_udp_counted(pkt))),
+                Some(cmd) = self.network.utp_commands.recv() => timed!(UtpCommand, survive_worked("utp command", self.on_utp_command(cmd).map(|()| true))),
+                Some(res) = self.network.handshakes.join_next() => timed!(Handshake, survive_worked("handshake", self.on_handshake(res).map(|()| true))),
+                Some(peer) = self.network.tcp.recv() => timed!(Tcp, survive_worked("tcp", self.on_tcp(peer).map(|()| true))),
+                Some(ev) = self.network.dht.recv() => timed!(Dht, survive_worked("dht", self.on_dht_counted(ev))),
             };
-            if let Err(error) = result {
-                self.inbox.failure.send_replace(Some(error.to_string()));
-                break;
+            match result {
+                Err(error) => {
+                    self.inbox.failure.send_replace(Some(error.to_string()));
+                    break;
+                }
+                Ok(worked) => {
+                    let t = self.tel();
+                    t.reactor_wakeups = t.reactor_wakeups.saturating_add(1);
+                    if !worked {
+                        t.reactor_empty_wakeups = t.reactor_empty_wakeups.saturating_add(1);
+                    }
+                }
             }
         }
         self.inbox.commands.close();
@@ -237,15 +244,23 @@ impl SessionActor {
         self.drain_mutations_after_completion();
     }
 
+    #[cfg(test)]
     fn on_timer(&mut self) -> Result<(), EngineError> {
+        self.on_timer_counted().map(|_| ())
+    }
+
+    fn on_timer_counted(&mut self) -> Result<bool, EngineError> {
         let now = Instant::now();
+        let mut did_work = false;
         if self.work.disk_flush.is_some_and(|d| d <= now) {
             self.work.disk_flush = None;
             self.flush_wire_disk_if_needed(true);
+            did_work = true;
         }
         if self.network.timers.deadline() > now {
-            return Ok(());
+            return Ok(did_work);
         }
+        did_work = true;
         let pulse = self.network.timers.advance(now, &mut self.network.utp)?;
         survive("utp events", self.on_utp_events(pulse.utp_events))?;
         self.work.disk.pump();
@@ -290,7 +305,17 @@ impl SessionActor {
             Some(Err(e)) => log::warn!("Periodic session save failed: {e}"),
             _ => {}
         }
-        Ok(())
+        Ok(did_work)
+    }
+}
+
+fn survive_worked(what: &str, result: Result<bool, EngineError>) -> Result<bool, EngineError> {
+    match result {
+        Ok(worked) => Ok(worked),
+        Err(error) => {
+            log::warn!("Dropping failed {what} event: {error}");
+            Ok(false)
+        }
     }
 }
 

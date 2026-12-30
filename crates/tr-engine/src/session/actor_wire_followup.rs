@@ -58,20 +58,30 @@ pub(in crate::session::actor) fn micros(since: Instant) -> u64 {
 }
 
 impl SessionActor {
+    #[cfg(test)]
     pub(in crate::session::actor) fn on_peer_batch(
         &mut self,
         first: PeerIoEvent,
     ) -> Result<(), EngineError> {
+        self.on_peer_batch_counted(first).map(|_| ())
+    }
+
+    pub(in crate::session::actor) fn on_peer_batch_counted(
+        &mut self,
+        first: PeerIoEvent,
+    ) -> Result<bool, EngineError> {
         let options = self.wire_options();
         let now = self.now_utp();
         let now_unix = self.inbox.seams.clock.now_unix();
         let started = Instant::now();
         let mut next = Some(first);
         let mut after = std::mem::take(&mut self.peer_work.followups);
+        let mut handled = false;
         for i in 0..32 {
             let Some(event) = next else { break };
-            if let Err(error) = self.on_peer_event(event, options, now, now_unix, &mut after) {
-                log::debug!("Peer event dropped: {error}");
+            match self.on_peer_event(event, options, now, now_unix, &mut after) {
+                Ok(did) => handled |= did,
+                Err(error) => log::debug!("Peer event dropped: {error}"),
             }
             let over = started.elapsed() >= BUDGET;
             if over {
@@ -86,7 +96,7 @@ impl SessionActor {
         self.peer_work.followups = after;
         let wire = micros(started);
         let refill_started = Instant::now();
-        self.run_followups(options, now);
+        handled |= self.run_followups(options, now);
         let refill = micros(refill_started);
         let flush_started = Instant::now();
         self.flush_wire_disk_if_needed(false);
@@ -95,7 +105,7 @@ impl SessionActor {
         t.peer_wire_us = t.peer_wire_us.saturating_add(wire);
         t.peer_refill_us = t.peer_refill_us.saturating_add(refill);
         t.peer_flush_us = t.peer_flush_us.saturating_add(flush);
-        Ok(())
+        Ok(handled)
     }
 
     /// Runs follow-ups an earlier batch had no time for.
@@ -107,10 +117,12 @@ impl SessionActor {
     }
 
     /// Runs at least one, then stops at the budget; disconnected peers are skipped.
-    fn run_followups(&mut self, options: WireOptions, now: u64) {
+    fn run_followups(&mut self, options: WireOptions, now: u64) -> bool {
         let started = Instant::now();
+        let mut ran = false;
         while let Some(((peer, torrent), due)) = self.peer_work.followups.take_next() {
             if self.network.book.get(peer).is_some() {
+                ran = true;
                 if due.interest {
                     self.sync_peer_interest(peer, torrent, options, now);
                 }
@@ -122,6 +134,7 @@ impl SessionActor {
                 break;
             }
         }
+        ran
     }
 }
 
