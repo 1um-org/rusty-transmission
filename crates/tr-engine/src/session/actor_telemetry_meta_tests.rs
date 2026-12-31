@@ -442,6 +442,7 @@ async fn memory_attribution_gauges_report_nonzero_for_utp_resume_and_work_queues
         entry.resume.mtimes.push(1);
     }
     let addr = std::net::SocketAddr::from(([198, 51, 100, 8], 51413));
+    actor.network.utp.set_enabled(true);
     actor.network.utp.connect(addr, 1)?;
     actor.work.pending_pieces.insert(id, vec![0, 1]);
     actor.network.peers_by_id.insert(PeerConnectionId(1), id);
