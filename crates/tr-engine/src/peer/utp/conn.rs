@@ -125,6 +125,12 @@ impl Connection {
     pub fn buffered(&self) -> usize {
         self.rx.bytes() + self.tx.bytes()
     }
+    /// Estimated payload + container overhead bytes owned by this connection.
+    pub fn memory_bytes(&self) -> usize {
+        self.buffered()
+            .saturating_add(self.rx.overhead_bytes())
+            .saturating_add(self.tx.overhead_bytes())
+    }
 
     #[cfg(test)]
     pub fn rx_buffered(&self) -> usize {

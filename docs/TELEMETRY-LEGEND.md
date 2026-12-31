@@ -2,6 +2,27 @@
 
 Static reference matching [`TELEMETRY_LEGEND_JSON`](../crates/tr-engine/src/stats/telemetry_legend.rs) (verified by `telemetry_schema_tests`).
 
+## Process Memory & Context-Switch Semantics
+
+- **Allocator**: Uses default `std::alloc::System` (glibc `malloc` on `debian:trixie-slim`, `MALLOC_ARENA_MAX=2` in `docker/daemon/Dockerfile`; no `#[global_allocator]` override). Because the workspace forbids `unsafe_code`, `mallinfo2()` is not called directly. OS-level rollup gauges from `/proc/self/smaps_rollup` are exposed in KiB (0 on non-Linux):
+  - `process.smaps_pss_kib_now` (`Pss:`)
+  - `process.smaps_pss_anon_kib_now` (`Pss_Anon:`)
+  - `process.smaps_private_dirty_kib_now` (`Private_Dirty:`)
+  - `process.smaps_shared_clean_kib_now` (`Shared_Clean:`)
+- **Heap attribution gauges (`process.mem_*_bytes`)**: computed on snapshot drain with zero hot-path locks or allocations:
+  - `mem_metainfo_bytes`: parsed torrent metainfo (piece hashes, strings, files, trackers, webseeds, file maps)
+  - `mem_torrent_buffers_bytes`: live `completed_blocks`/`checked_pieces` bitfields and active relocation journals
+  - `mem_torrent_resume_bytes`: per-torrent `ResumeData` (strings, `mtimes`, `dnd`, `file_priorities`, `filenames`, `labels`, peer lists, resume bitfields) and cached `file_stamps`
+  - `mem_block_pool_bytes`: `BlockPool` used + spare bytes
+  - `mem_peer_buffers_bytes`: active peer wire buffers, outbound queues, availability bitfields, and partial piece I/O
+  - `mem_peer_mgr_bytes`: swarm candidate tables, connected peer maps, cooldowns, backoff, strikes, and DH pool
+  - `mem_utp_bytes`: uTP mux tables (`connections`, `routes`, `dirty`, `events`), per-connection payload bytes, and `rx`/`tx` queue container overhead
+  - `mem_work_queues_bytes`: reactor `upload_queue`/`upload_queued`/`upload_inflight`, `http_queue`, `pending_pieces`, `layouts`, `metadata` downloads, `cache` map-node overhead, and peer/tracker index maps
+  - `mem_blocklist_bytes`: blocklist IP range vector capacity
+- **Context switches**:
+  - `process.ctxt_switches_voluntary` / `process.ctxt_switches_nonvoluntary`: process-wide cumulative counters via `getrusage(RUSAGE_SELF)` (`ru_nvcsw` / `ru_nivcsw`; falls back to `/proc/self/status` if `getrusage` fails). Strictly monotonic across all threads, including exited worker threads (e.g., idle `upload_workers` pruning).
+  - `process.task_ctxt_switches_voluntary` / `process.task_ctxt_switches_nonvoluntary`: point-in-time sum over currently live threads in `/proc/self/task/*/status`. May decrease when worker threads exit.
+
 ## Enum Scalars
 
 - `meta.cfg_encryption_mode`: `0=clear_preferred`, `1=encryption_preferred`, `2=encryption_required`

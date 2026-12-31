@@ -32,6 +32,30 @@ fn status_parses_all_memory_thread_and_ctxt_fields() {
 }
 
 #[test]
+fn smaps_rollup_parses_all_fields() {
+    let text = "55f1a2000000-7ffc12345000 ---p 00000000 00:00 0 [rollup]\n\
+        Rss:              320000 kB\n\
+        Pss:              315000 kB\n\
+        Pss_Anon:         290000 kB\n\
+        Shared_Clean:       5000 kB\n\
+        Private_Dirty:    295000 kB\n";
+    assert_eq!(
+        parse_smaps_rollup(text),
+        SmapsRollupSample {
+            pss_kib: 315_000,
+            pss_anon_kib: 290_000,
+            private_dirty_kib: 295_000,
+            shared_clean_kib: 5_000,
+        }
+    );
+    assert_eq!(parse_smaps_rollup(""), SmapsRollupSample::default());
+    assert_eq!(
+        parse_smaps_rollup("Pss:\tbad\nPss_Anon:\tnope\n"),
+        SmapsRollupSample::default()
+    );
+}
+
+#[test]
 fn io_parses_read_and_write_bytes_and_tracks_availability() {
     let text = "rchar: 99999\nwchar: 88888\nsyscr: 12\nsyscw: 34\n\
         read_bytes: 4096\nwrite_bytes: 16384\ncancelled_write_bytes: 512\n";
@@ -115,9 +139,14 @@ fn sample_is_sane() {
     if cfg!(target_os = "linux") {
         assert!(s.rss_kib > 0 && s.threads_now > 0 && s.fds_now > 0);
     } else {
+        let (vol, nonvol) = rusage_switches().unwrap_or((0, 0));
+        assert!(s.ctxt_switches_voluntary <= vol);
+        assert!(s.ctxt_switches_nonvoluntary <= nonvol);
         let no_procfs = ProcSample {
             io_read_errno: 2, // ENOENT
             clk_tck: clk_tck(),
+            ctxt_switches_voluntary: s.ctxt_switches_voluntary,
+            ctxt_switches_nonvoluntary: s.ctxt_switches_nonvoluntary,
             ..ProcSample::default()
         };
         assert_eq!(s, no_procfs);

@@ -28,8 +28,11 @@ const REQUIRED_PTRS: &[&str] = &[
     "/process/io_read_bytes", "/process/io_write_bytes", "/process/logical_disk_read_bytes",
     "/process/logical_disk_write_bytes", "/process/vm_data_kib_now", "/process/vm_size_kib_now",
     "/process/mem_metainfo_bytes", "/process/mem_torrent_buffers_bytes",
-    "/process/mem_block_pool_bytes", "/process/mem_peer_buffers_bytes",
-    "/process/mem_peer_mgr_bytes", "/process/mem_blocklist_bytes",
+    "/process/mem_torrent_resume_bytes", "/process/mem_block_pool_bytes",
+    "/process/mem_peer_buffers_bytes", "/process/mem_peer_mgr_bytes",
+    "/process/mem_utp_bytes", "/process/mem_work_queues_bytes", "/process/mem_blocklist_bytes",
+    "/process/smaps_pss_kib_now", "/process/smaps_pss_anon_kib_now",
+    "/process/smaps_private_dirty_kib_now", "/process/smaps_shared_clean_kib_now",
     "/reactor_disk/reactor_busy_ms", "/reactor_disk/reactor_wakeups",
     "/reactor_disk/reactor_empty_wakeups",
     "/reactor_disk/block_cache_bytes_now", "/reactor_disk/block_cache_bytes_peak",
@@ -170,11 +173,18 @@ fn additive_fields_serialize_nonzero_values() -> TestResult {
     t.discovery.tracker_latency_gt500_buckets = [10, 20, 30, 40];
     t.process.vm_data_kib_now = 21;
     t.process.vm_size_kib_now = 22;
+    t.process.smaps_pss_kib_now = 43;
+    t.process.smaps_pss_anon_kib_now = 44;
+    t.process.smaps_private_dirty_kib_now = 45;
+    t.process.smaps_shared_clean_kib_now = 46;
     t.process.mem_metainfo_bytes = 23;
     t.process.mem_torrent_buffers_bytes = 24;
+    t.process.mem_torrent_resume_bytes = 47;
     t.process.mem_block_pool_bytes = 37;
     t.process.mem_peer_buffers_bytes = 38;
     t.process.mem_peer_mgr_bytes = 39;
+    t.process.mem_utp_bytes = 48;
+    t.process.mem_work_queues_bytes = 49;
     t.process.mem_blocklist_bytes = 40;
     t.reactor_disk.reactor_wakeups = 41;
     t.reactor_disk.reactor_empty_wakeups = 42;
@@ -237,11 +247,18 @@ fn additive_fields_serialize_nonzero_values() -> TestResult {
         ("/reactor_disk/disk_worker_failures", 20),
         ("/process/vm_data_kib_now", 21),
         ("/process/vm_size_kib_now", 22),
+        ("/process/smaps_pss_kib_now", 43),
+        ("/process/smaps_pss_anon_kib_now", 44),
+        ("/process/smaps_private_dirty_kib_now", 45),
+        ("/process/smaps_shared_clean_kib_now", 46),
         ("/process/mem_metainfo_bytes", 23),
         ("/process/mem_torrent_buffers_bytes", 24),
+        ("/process/mem_torrent_resume_bytes", 47),
         ("/process/mem_block_pool_bytes", 37),
         ("/process/mem_peer_buffers_bytes", 38),
         ("/process/mem_peer_mgr_bytes", 39),
+        ("/process/mem_utp_bytes", 48),
+        ("/process/mem_work_queues_bytes", 49),
         ("/process/mem_blocklist_bytes", 40),
         ("/reactor_disk/reactor_wakeups", 41),
         ("/reactor_disk/reactor_empty_wakeups", 42),

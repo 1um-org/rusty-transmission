@@ -19,7 +19,7 @@ tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls1
 rustls-pki-types = { version = "1.16.0", default-features = false, features = ["std"] }
 rustls-webpki = { version = "0.103.17", default-features = false, features = ["std"] }
 rustls-graviola = { version = "0.4.0", default-features = false }
-nix = { version = "0.31.4", default-features = false, features = ["fs", "dir", "process", "quota", "socket", "net", "feature"] }
+nix = { version = "0.31.4", default-features = false, features = ["fs", "dir", "process", "quota", "socket", "net", "feature", "resource"] }
 thiserror = { version = "2.0.21", default-features = false, features = ["std"] }
 log = { version = "0.4.35", default-features = false, features = ["std"] }
 

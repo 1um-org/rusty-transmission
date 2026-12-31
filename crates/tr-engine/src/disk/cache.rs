@@ -51,6 +51,15 @@ impl BlockCache {
     pub fn cached_blocks(&self) -> usize {
         self.blocks.len()
     }
+    /// Estimated map-node overhead bytes (block payloads are already in `mem_block_pool_bytes`).
+    pub fn overhead_bytes(&self) -> u64 {
+        u64::try_from(
+            self.blocks
+                .len()
+                .saturating_mul(std::mem::size_of::<(Key, Bytes)>()),
+        )
+        .unwrap_or(u64::MAX)
+    }
     pub fn is_empty(&self) -> bool {
         self.blocks.is_empty()
     }

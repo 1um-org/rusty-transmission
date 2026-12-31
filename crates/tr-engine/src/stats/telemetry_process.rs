@@ -20,12 +20,21 @@ pub struct ProcessTelemetry {
     pub vm_swap_kib_now: u64,
     pub vm_data_kib_now: u64,
     pub vm_size_kib_now: u64,
+    pub smaps_pss_kib_now: u64,
+    pub smaps_pss_anon_kib_now: u64,
+    pub smaps_private_dirty_kib_now: u64,
+    pub smaps_shared_clean_kib_now: u64,
     pub mem_metainfo_bytes: u64,
     pub mem_torrent_buffers_bytes: u64,
+    pub mem_torrent_resume_bytes: u64,
     pub mem_block_pool_bytes: u64,
     pub mem_peer_buffers_bytes: u64,
     pub mem_peer_mgr_bytes: u64,
+    pub mem_utp_bytes: u64,
+    pub mem_work_queues_bytes: u64,
     pub mem_blocklist_bytes: u64,
+    /// Process-wide cumulative context switches (`getrusage(RUSAGE_SELF)` `ru_nvcsw`/`ru_nivcsw`,
+    /// falling back to `/proc/self/status`). Strictly monotonic even when worker threads exit.
     pub ctxt_switches_voluntary: u64,
     pub ctxt_switches_nonvoluntary: u64,
     pub io_bytes_available: bool,
@@ -72,11 +81,18 @@ impl Default for ProcessTelemetry {
             vm_swap_kib_now: 0,
             vm_data_kib_now: 0,
             vm_size_kib_now: 0,
+            smaps_pss_kib_now: 0,
+            smaps_pss_anon_kib_now: 0,
+            smaps_private_dirty_kib_now: 0,
+            smaps_shared_clean_kib_now: 0,
             mem_metainfo_bytes: 0,
             mem_torrent_buffers_bytes: 0,
+            mem_torrent_resume_bytes: 0,
             mem_block_pool_bytes: 0,
             mem_peer_buffers_bytes: 0,
             mem_peer_mgr_bytes: 0,
+            mem_utp_bytes: 0,
+            mem_work_queues_bytes: 0,
             mem_blocklist_bytes: 0,
             ctxt_switches_voluntary: 0,
             ctxt_switches_nonvoluntary: 0,
@@ -123,6 +139,10 @@ impl ProcessTelemetry {
         self.vm_swap_kib_now = sample.vm_swap_kib;
         self.vm_data_kib_now = sample.vm_data_kib_now;
         self.vm_size_kib_now = sample.vm_size_kib_now;
+        self.smaps_pss_kib_now = sample.smaps_pss_kib_now;
+        self.smaps_pss_anon_kib_now = sample.smaps_pss_anon_kib_now;
+        self.smaps_private_dirty_kib_now = sample.smaps_private_dirty_kib_now;
+        self.smaps_shared_clean_kib_now = sample.smaps_shared_clean_kib_now;
         self.ctxt_switches_voluntary = sample.ctxt_switches_voluntary;
         self.ctxt_switches_nonvoluntary = sample.ctxt_switches_nonvoluntary;
         self.io_bytes_available = sample.io_bytes_available;

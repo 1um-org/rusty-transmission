@@ -417,5 +417,8 @@ async fn reactor_empty_wakeups_and_memory_attribution_gauges_report_counts() -> 
     assert!(u64_at(&v, "/process/mem_blocklist_bytes").is_some_and(|n| n > 0));
     assert!(u64_at(&v, "/process/mem_peer_mgr_bytes").is_some_and(|n| n > 0));
     assert_eq!(u64_at(&v, "/process/mem_peer_buffers_bytes"), Some(0));
+    assert_eq!(u64_at(&v, "/process/mem_utp_bytes"), Some(0));
+    assert_eq!(u64_at(&v, "/process/mem_torrent_resume_bytes"), Some(0));
+    assert_eq!(u64_at(&v, "/process/mem_work_queues_bytes"), Some(0));
     Ok(())
 }

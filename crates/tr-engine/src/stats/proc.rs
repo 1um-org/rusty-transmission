@@ -11,6 +11,13 @@ pub struct ProcSample {
     pub vm_swap_kib: u64,
     pub vm_data_kib_now: u64,
     pub vm_size_kib_now: u64,
+    pub smaps_pss_kib_now: u64,
+    pub smaps_pss_anon_kib_now: u64,
+    pub smaps_private_dirty_kib_now: u64,
+    pub smaps_shared_clean_kib_now: u64,
+    /// Process-wide cumulative voluntary/nonvoluntary context switches across all threads,
+    /// including exited worker threads (`getrusage(RUSAGE_SELF)` `ru_nvcsw`/`ru_nivcsw`;
+    /// falls back to `/proc/self/status` if `getrusage` fails). Strictly monotonic.
     pub ctxt_switches_voluntary: u64,
     pub ctxt_switches_nonvoluntary: u64,
     pub io_bytes_available: bool,
@@ -25,9 +32,18 @@ pub struct ProcSample {
     pub io_read_errno: u64,
     /// Ticks per second of the `cpu_*_ticks` counters (never 0; falls back to 100 if unknown).
     pub clk_tck: u64,
-    /// Context switches summed over the live threads; `ctxt_switches_*` cover only the first.
+    /// Point-in-time context switches summed over currently live threads in `/proc/self/task`;
+    /// can decrease when worker threads exit (unlike `ctxt_switches_*` which are cumulative).
     pub task_ctxt_switches_voluntary: u64,
     pub task_ctxt_switches_nonvoluntary: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct SmapsRollupSample {
+    pss_kib: u64,
+    pss_anon_kib: u64,
+    private_dirty_kib: u64,
+    shared_clean_kib: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -157,6 +173,31 @@ fn clk_tck() -> u64 {
     if auxv > 0 { auxv } else { 100 }
 }
 
+/// Parses proportional/private/shared memory totals (KiB) from `/proc/self/smaps_rollup`.
+fn parse_smaps_rollup(text: &str) -> SmapsRollupSample {
+    let mut s = SmapsRollupSample::default();
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("Pss:") {
+            s.pss_kib = parse_first_u64(rest);
+        } else if let Some(rest) = line.strip_prefix("Pss_Anon:") {
+            s.pss_anon_kib = parse_first_u64(rest);
+        } else if let Some(rest) = line.strip_prefix("Private_Dirty:") {
+            s.private_dirty_kib = parse_first_u64(rest);
+        } else if let Some(rest) = line.strip_prefix("Shared_Clean:") {
+            s.shared_clean_kib = parse_first_u64(rest);
+        }
+    }
+    s
+}
+
+/// Process-wide cumulative `(voluntary, nonvoluntary)` context switches via `getrusage(RUSAGE_SELF)`.
+fn rusage_switches() -> Option<(u64, u64)> {
+    let u = nix::sys::resource::getrusage(nix::sys::resource::UsageWho::RUSAGE_SELF).ok()?;
+    let vol = u64::try_from(u.voluntary_context_switches()).unwrap_or(0);
+    let nonvol = u64::try_from(u.involuntary_context_switches()).unwrap_or(0);
+    Some((vol, nonvol))
+}
+
 /// Sums `(voluntary, nonvoluntary)` switches over `<tasks>/<tid>/status`.
 fn task_switches(tasks: &std::path::Path) -> (u64, u64) {
     let Ok(entries) = std::fs::read_dir(tasks) else {
@@ -187,6 +228,9 @@ pub fn sample_proc_self() -> ProcSample {
     // Missing or unreadable files read as empty.
     let read = |name: &str| read_capped(name, PROC_READ_CAP).unwrap_or_default();
     let st = parse_status(&read("/proc/self/status"));
+    let smaps = parse_smaps_rollup(&read("/proc/self/smaps_rollup"));
+    let (ctxt_switches_voluntary, ctxt_switches_nonvoluntary) =
+        rusage_switches().unwrap_or((st.ctxt_switches_voluntary, st.ctxt_switches_nonvoluntary));
     let io = read_capped("/proc/self/io", PROC_READ_CAP);
     let io_read_errno = io.as_ref().err().and_then(std::io::Error::raw_os_error);
     let (io_read_bytes, io_write_bytes, io_bytes_available) = parse_io(&io.unwrap_or_default());
@@ -204,8 +248,12 @@ pub fn sample_proc_self() -> ProcSample {
         vm_swap_kib: st.vm_swap_kib,
         vm_data_kib_now: st.vm_data_kib_now,
         vm_size_kib_now: st.vm_size_kib_now,
-        ctxt_switches_voluntary: st.ctxt_switches_voluntary,
-        ctxt_switches_nonvoluntary: st.ctxt_switches_nonvoluntary,
+        smaps_pss_kib_now: smaps.pss_kib,
+        smaps_pss_anon_kib_now: smaps.pss_anon_kib,
+        smaps_private_dirty_kib_now: smaps.private_dirty_kib,
+        smaps_shared_clean_kib_now: smaps.shared_clean_kib,
+        ctxt_switches_voluntary,
+        ctxt_switches_nonvoluntary,
         io_bytes_available,
         io_read_bytes,
         io_write_bytes,

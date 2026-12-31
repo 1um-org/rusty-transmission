@@ -132,18 +132,22 @@ impl SessionActor {
         let webseed_errs = self.work.webseeds.take_error_deltas();
         let by_reason = &mut self.telemetry.discovery.webseed_errors_by_reason;
         add_all(by_reason, &webseed_errs);
-        let (mut meta_bytes, mut buf_bytes) = (0u64, 0u64);
+        let (mut meta_bytes, mut buf_bytes, mut resume_bytes) = (0u64, 0u64, 0u64);
         for e in self.inbox.state.torrents.torrents.values() {
             let (m, b) = e.torrent.memory_gauges();
             meta_bytes = meta_bytes.saturating_add(m);
             buf_bytes = buf_bytes.saturating_add(b);
+            resume_bytes = resume_bytes.saturating_add(e.resume_memory_bytes());
         }
         self.telemetry.process.mem_metainfo_bytes = meta_bytes;
         self.telemetry.process.mem_torrent_buffers_bytes = buf_bytes;
+        self.telemetry.process.mem_torrent_resume_bytes = resume_bytes;
         self.telemetry.process.mem_block_pool_bytes = (self.inbox.state.blocks.used_bytes() as u64)
             .saturating_add(self.inbox.state.blocks.spare_bytes());
         self.telemetry.process.mem_peer_buffers_bytes = self.network.book.memory_bytes();
         self.telemetry.process.mem_peer_mgr_bytes = self.network.manager.memory_bytes();
+        self.telemetry.process.mem_utp_bytes = self.network.utp.memory_bytes();
+        self.telemetry.process.mem_work_queues_bytes = self.work_queues_memory_bytes();
         self.telemetry.process.mem_blocklist_bytes = self.inbox.state.blocklist.memory_bytes();
         let (enters, clears, skips) = self.inbox.state.tel.take_preserve();
         let uq_now = self.work.upload_queue.len() as u64;
@@ -290,5 +294,96 @@ impl SessionActor {
             fold_files(&mut self.telemetry.process, &mut w.files);
         }
         self.work.verifying = VerifySlot::Idle;
+    }
+
+    /// Estimates heap bytes across reactor work queues, cache map nodes, metadata downloads,
+    /// layouts, and peer/tracker index maps (zero locks, zero allocations).
+    #[inline(never)]
+    fn work_queues_memory_bytes(&self) -> u64 {
+        let w = &self.work;
+        let n = &self.network;
+        let upload_q = w
+            .upload_queue
+            .capacity()
+            .saturating_mul(std::mem::size_of::<(
+                crate::peer::PeerConnectionId,
+                crate::torrent::TorrentId,
+                crate::peer::BlockRequest,
+            )>())
+            .saturating_add(
+                w.upload_queued
+                    .len()
+                    .saturating_mul(std::mem::size_of::<(crate::peer::PeerConnectionId, usize)>()),
+            )
+            .saturating_add(
+                w.upload_inflight
+                    .len()
+                    .saturating_mul(std::mem::size_of::<(crate::peer::PeerConnectionId, usize)>()),
+            );
+        let http_q = w.http_queue.capacity().saturating_mul(std::mem::size_of::<
+            crate::session::actor::actor_fetch::HttpWork,
+        >());
+        let pending_pieces: usize = w
+            .pending_pieces
+            .values()
+            .map(|v| {
+                std::mem::size_of::<(crate::torrent::TorrentId, Vec<u32>)>()
+                    .saturating_add(v.capacity().saturating_mul(std::mem::size_of::<u32>()))
+            })
+            .sum();
+        let layouts: usize = n
+            .layouts
+            .values()
+            .map(|l| {
+                std::mem::size_of::<(
+                    crate::torrent::TorrentId,
+                    crate::session::on_io::ReadyLayout,
+                )>()
+                .saturating_add(l.root_path.as_os_str().len())
+                .saturating_add(
+                    l.paths
+                        .iter()
+                        .map(|p| std::mem::size_of::<std::path::PathBuf>() + p.as_os_str().len())
+                        .sum::<usize>(),
+                )
+                .saturating_add(l.stamps.capacity().saturating_mul(std::mem::size_of::<
+                    Option<crate::torrent::state::FileStamp>,
+                >()))
+            })
+            .sum();
+        let metadata: u64 = n
+            .metadata
+            .values()
+            .map(|(_, dl)| dl.memory_bytes())
+            .fold(0u64, u64::saturating_add);
+        let maps = n
+            .peers_by_id
+            .len()
+            .saturating_mul(std::mem::size_of::<(
+                crate::peer::PeerConnectionId,
+                crate::torrent::TorrentId,
+            )>())
+            .saturating_add(n.utp_ids.len().saturating_mul(std::mem::size_of::<(
+                crate::peer::PeerConnectionId,
+                crate::peer::utp::UtpConnectionId,
+            )>()))
+            .saturating_add(n.tracker_jobs.len().saturating_mul(std::mem::size_of::<(
+                u32,
+                crate::session::actor::actor_discovery::TrackerJob,
+            )>()))
+            .saturating_add(n.chokers.len().saturating_mul(std::mem::size_of::<(
+                crate::torrent::TorrentId,
+                crate::peer::choke::ChokeScheduler,
+            )>()));
+        u64::try_from(
+            upload_q
+                .saturating_add(http_q)
+                .saturating_add(pending_pieces)
+                .saturating_add(layouts)
+                .saturating_add(maps),
+        )
+        .unwrap_or(u64::MAX)
+        .saturating_add(metadata)
+        .saturating_add(self.inbox.state.cache.overhead_bytes())
     }
 }

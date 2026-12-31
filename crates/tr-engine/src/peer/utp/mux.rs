@@ -78,6 +78,32 @@ impl Mux {
         out.inflight_bytes_peak = out.inflight_bytes_peak.max(now);
         out
     }
+    /// Estimated heap bytes across all uTP connection state, queues, and mux tables.
+    pub fn memory_bytes(&self) -> u64 {
+        let mut total = self
+            .connections
+            .len()
+            .saturating_mul(std::mem::size_of::<(UtpConnectionId, Slot)>())
+            .saturating_add(
+                self.routes
+                    .len()
+                    .saturating_mul(std::mem::size_of::<((SocketAddr, u16), UtpConnectionId)>()),
+            )
+            .saturating_add(
+                self.dirty
+                    .len()
+                    .saturating_mul(std::mem::size_of::<UtpConnectionId>()),
+            )
+            .saturating_add(
+                self.events
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<UtpEvent>()),
+            );
+        for slot in self.connections.values() {
+            total = total.saturating_add(slot.connection.memory_bytes());
+        }
+        u64::try_from(total).unwrap_or(u64::MAX)
+    }
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
     }

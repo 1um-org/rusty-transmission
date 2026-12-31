@@ -78,6 +78,22 @@ impl ReceiveQueue {
     pub const fn bytes(&self) -> usize {
         self.bytes
     }
+    /// Estimated container overhead bytes (excluding payload bytes counted in `bytes()`).
+    pub fn overhead_bytes(&self) -> usize {
+        self.pending
+            .len()
+            .saturating_mul(std::mem::size_of::<(u16, Bytes)>())
+            .saturating_add(
+                self.ready
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<Bytes>()),
+            )
+            .saturating_add(
+                self.delivered
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<usize>()),
+            )
+    }
     pub fn window(&self) -> usize {
         let occupied = self.pending.len() + self.ready.len() + self.delivered.len();
         if occupied >= MAX_SEQUENCE_WINDOW {

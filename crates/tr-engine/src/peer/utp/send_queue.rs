@@ -56,6 +56,17 @@ impl SendQueue {
     pub const fn in_flight(&self) -> usize {
         self.in_flight
     }
+    /// Estimated container overhead bytes (excluding payload bytes counted in `bytes()`).
+    pub fn overhead_bytes(&self) -> usize {
+        self.sent
+            .capacity()
+            .saturating_mul(std::mem::size_of::<SentPacket>())
+            .saturating_add(
+                self.queued
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<Bytes>()),
+            )
+    }
 
     pub fn push(&mut self, bytes: Bytes) {
         if !bytes.is_empty() {

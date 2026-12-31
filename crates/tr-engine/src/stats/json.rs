@@ -172,8 +172,11 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
             logical_disk_write_bytes, fds_now, fds_peak, fds_limit_soft, threads_now,
             threads_peak, cpu_user_ticks, cpu_sys_ticks, open_files_now, open_files_peak,
             open_files_hits, open_files_misses, open_files_evict_idle, open_files_evict_cap,
-            vm_data_kib_now, vm_size_kib_now, mem_metainfo_bytes, mem_torrent_buffers_bytes,
-            mem_block_pool_bytes, mem_peer_buffers_bytes, mem_peer_mgr_bytes, mem_blocklist_bytes;
+            vm_data_kib_now, vm_size_kib_now, smaps_pss_kib_now, smaps_pss_anon_kib_now,
+            smaps_private_dirty_kib_now, smaps_shared_clean_kib_now, mem_metainfo_bytes,
+            mem_torrent_buffers_bytes, mem_torrent_resume_bytes, mem_block_pool_bytes,
+            mem_peer_buffers_bytes, mem_peer_mgr_bytes, mem_utp_bytes, mem_work_queues_bytes,
+            mem_blocklist_bytes;
         arr: rss_kib_48h_min, rss_kib_48h_max;
     );
     section!(out, "reactor_disk", telemetry.reactor_disk;

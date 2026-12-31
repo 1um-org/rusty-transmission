@@ -1,5 +1,6 @@
 //! Live-allocation estimates for a torrent.
 
+use super::state::{FileStamp, TorrentEntry};
 use super::{Torrent, TorrentState};
 
 impl Torrent {
@@ -70,6 +71,62 @@ impl Torrent {
         };
         let buffer_bytes = u64::try_from(bitsets.saturating_add(relocate)).unwrap_or(u64::MAX);
         (metainfo_bytes, buffer_bytes)
+    }
+}
+
+impl TorrentEntry {
+    /// Estimated heap bytes held by per-torrent resume state and cached file stamps.
+    pub fn resume_memory_bytes(&self) -> u64 {
+        let r = &self.resume;
+        let strings = r.download_dir.as_ref().map_or(0, String::len)
+            + r.incomplete_dir.as_ref().map_or(0, String::len)
+            + r.name.as_ref().map_or(0, String::len)
+            + r.group.as_ref().map_or(0, String::len)
+            + r.labels
+                .iter()
+                .map(|s| std::mem::size_of::<String>() + s.len())
+                .sum::<usize>()
+            + r.filenames
+                .iter()
+                .map(|s| std::mem::size_of::<String>() + s.len())
+                .sum::<usize>();
+        let vecs = r
+            .mtimes
+            .capacity()
+            .saturating_mul(std::mem::size_of::<i64>())
+            .saturating_add(r.dnd.capacity().saturating_mul(std::mem::size_of::<bool>()))
+            .saturating_add(
+                r.file_priorities
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<i8>()),
+            )
+            .saturating_add(
+                r.peers_v4
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<tr_codec::resume::ResumePeer4>()),
+            )
+            .saturating_add(
+                r.peers_v6
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<tr_codec::resume::ResumePeer6>()),
+            )
+            .saturating_add(
+                self.file_stamps
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<Option<FileStamp>>()),
+            );
+        let bitsets = r
+            .pieces
+            .as_ref()
+            .and_then(tr_codec::bitfield::Bitfield::raw_slice)
+            .map_or(0, <[u8]>::len)
+            .saturating_add(
+                r.blocks
+                    .as_ref()
+                    .and_then(tr_codec::bitfield::Bitfield::raw_slice)
+                    .map_or(0, <[u8]>::len),
+            );
+        u64::try_from(strings.saturating_add(vecs).saturating_add(bitsets)).unwrap_or(u64::MAX)
     }
 }
 

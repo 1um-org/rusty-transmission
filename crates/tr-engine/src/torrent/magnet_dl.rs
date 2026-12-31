@@ -106,6 +106,19 @@ impl MagnetDownload {
     pub fn contributors(&self) -> &[(u64, IpAddr)] {
         &self.contributors
     }
+    /// Estimated heap bytes held by an in-progress metadata download.
+    pub fn memory_bytes(&self) -> u64 {
+        let buf = if self.download.is_some() {
+            self.size
+        } else {
+            0
+        };
+        let contrib = self
+            .contributors
+            .capacity()
+            .saturating_mul(std::mem::size_of::<(u64, IpAddr)>());
+        u64::try_from(buf.saturating_add(contrib)).unwrap_or(u64::MAX)
+    }
 
     pub fn percent(&self) -> f64 {
         if self.finished {
