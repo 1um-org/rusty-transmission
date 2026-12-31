@@ -34,7 +34,7 @@ pub struct ProcessTelemetry {
     pub mem_work_queues_bytes: u64,
     pub mem_blocklist_bytes: u64,
     /// Process-wide cumulative context switches (`getrusage(RUSAGE_SELF)` `ru_nvcsw`/`ru_nivcsw`,
-    /// falling back to `/proc/self/status`). Strictly monotonic even when worker threads exit.
+    /// returning `0` on error). Strictly monotonic even when worker threads exit.
     pub ctxt_switches_voluntary: u64,
     pub ctxt_switches_nonvoluntary: u64,
     pub io_bytes_available: bool,

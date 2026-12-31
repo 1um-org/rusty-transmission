@@ -16,7 +16,7 @@ pub const TELEMETRY_LEGEND_JSON: &str = r#"{
   },
   "process_notes": {
     "allocator": "std::alloc::System (glibc malloc on debian:trixie-slim with MALLOC_ARENA_MAX=2; workspace forbids unsafe_code so mallinfo2() is not called). Use smaps_*_kib_now from /proc/self/smaps_rollup alongside rss_anon_kib_now and vm_*_kib_now for OS-level breakdown.",
-    "ctxt_switches": "process.ctxt_switches_{voluntary,nonvoluntary} are process-wide cumulative counters from getrusage(RUSAGE_SELF) ru_nvcsw/ru_nivcsw (fallback: /proc/self/status), strictly monotonic even when worker threads exit. process.task_ctxt_switches_{voluntary,nonvoluntary} are point-in-time sums over live threads in /proc/self/task/*/status and can decrease when idle workers are pruned.",
+    "ctxt_switches": "process.ctxt_switches_{voluntary,nonvoluntary} are process-wide cumulative counters from getrusage(RUSAGE_SELF) ru_nvcsw/ru_nivcsw (returning 0 on error), strictly monotonic even when worker threads exit. process.task_ctxt_switches_{voluntary,nonvoluntary} are point-in-time sums over live threads in /proc/self/task/*/status and can decrease when idle workers are pruned.",
     "mem_gauges": ["mem_metainfo_bytes", "mem_torrent_buffers_bytes", "mem_torrent_resume_bytes", "mem_block_pool_bytes", "mem_peer_buffers_bytes", "mem_peer_mgr_bytes", "mem_utp_bytes", "mem_work_queues_bytes", "mem_blocklist_bytes"]
   },
   "arrays": {

@@ -422,3 +422,37 @@ async fn reactor_empty_wakeups_and_memory_attribution_gauges_report_counts() -> 
     assert_eq!(u64_at(&v, "/process/mem_work_queues_bytes"), Some(0));
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn memory_attribution_gauges_report_nonzero_for_utp_resume_and_work_queues() -> R {
+    use crate::peer::PeerConnectionId;
+    use crate::session::on_peer::PeerBook;
+
+    let clock = ManualClock::new(200_000_000);
+    let (mut actor, tmp) = make_actor(&clock, "tel_mem_nonzero")?;
+    let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+    let meta = PeerBook::sample_meta(5, false);
+    let hash = meta.info_hash.ok_or("hash")?;
+    let id = actor
+        .inbox
+        .state
+        .torrents
+        .add(PeerBook::add_params(hash, Some(meta), &dl, 0))?;
+    if let Some(entry) = actor.inbox.state.torrents.torrents.get_mut(&id) {
+        entry.resume.mtimes.push(1);
+    }
+    let addr = std::net::SocketAddr::from(([198, 51, 100, 8], 51413));
+    actor.network.utp.connect(addr, 1)?;
+    actor.work.pending_pieces.insert(id, vec![0, 1]);
+    actor.network.peers_by_id.insert(PeerConnectionId(1), id);
+
+    let v = parse(
+        actor
+            .telemetry_json(&RpcTelemetrySnapshot::default())
+            .as_bytes(),
+    )?;
+    assert!(u64_at(&v, "/process/mem_utp_bytes").is_some_and(|n| n > 0));
+    assert!(u64_at(&v, "/process/mem_torrent_resume_bytes").is_some_and(|n| n > 0));
+    assert!(u64_at(&v, "/process/mem_work_queues_bytes").is_some_and(|n| n > 0));
+    Ok(())
+}

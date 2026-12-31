@@ -16,8 +16,8 @@ pub struct ProcSample {
     pub smaps_private_dirty_kib_now: u64,
     pub smaps_shared_clean_kib_now: u64,
     /// Process-wide cumulative voluntary/nonvoluntary context switches across all threads,
-    /// including exited worker threads (`getrusage(RUSAGE_SELF)` `ru_nvcsw`/`ru_nivcsw`;
-    /// falls back to `/proc/self/status` if `getrusage` fails). Strictly monotonic.
+    /// including exited worker threads (`getrusage(RUSAGE_SELF)` `ru_nvcsw`/`ru_nivcsw`,
+    /// returning `0` on error). Strictly monotonic.
     pub ctxt_switches_voluntary: u64,
     pub ctxt_switches_nonvoluntary: u64,
     pub io_bytes_available: bool,
@@ -229,8 +229,7 @@ pub fn sample_proc_self() -> ProcSample {
     let read = |name: &str| read_capped(name, PROC_READ_CAP).unwrap_or_default();
     let st = parse_status(&read("/proc/self/status"));
     let smaps = parse_smaps_rollup(&read("/proc/self/smaps_rollup"));
-    let (ctxt_switches_voluntary, ctxt_switches_nonvoluntary) =
-        rusage_switches().unwrap_or((st.ctxt_switches_voluntary, st.ctxt_switches_nonvoluntary));
+    let (ctxt_switches_voluntary, ctxt_switches_nonvoluntary) = rusage_switches().unwrap_or((0, 0));
     let io = read_capped("/proc/self/io", PROC_READ_CAP);
     let io_read_errno = io.as_ref().err().and_then(std::io::Error::raw_os_error);
     let (io_read_bytes, io_write_bytes, io_bytes_available) = parse_io(&io.unwrap_or_default());

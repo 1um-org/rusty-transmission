@@ -20,7 +20,7 @@ Static reference matching [`TELEMETRY_LEGEND_JSON`](../crates/tr-engine/src/stat
   - `mem_work_queues_bytes`: reactor `upload_queue`/`upload_queued`/`upload_inflight`, `http_queue`, `pending_pieces`, `layouts`, `metadata` downloads, `cache` map-node overhead, and peer/tracker index maps
   - `mem_blocklist_bytes`: blocklist IP range vector capacity
 - **Context switches**:
-  - `process.ctxt_switches_voluntary` / `process.ctxt_switches_nonvoluntary`: process-wide cumulative counters via `getrusage(RUSAGE_SELF)` (`ru_nvcsw` / `ru_nivcsw`; falls back to `/proc/self/status` if `getrusage` fails). Strictly monotonic across all threads, including exited worker threads (e.g., idle `upload_workers` pruning).
+  - `process.ctxt_switches_voluntary` / `process.ctxt_switches_nonvoluntary`: process-wide cumulative counters via `getrusage(RUSAGE_SELF)` (`ru_nvcsw` / `ru_nivcsw`; returning `0` on error). Strictly monotonic across all threads, including exited worker threads (e.g., idle `upload_workers` pruning).
   - `process.task_ctxt_switches_voluntary` / `process.task_ctxt_switches_nonvoluntary`: point-in-time sum over currently live threads in `/proc/self/task/*/status`. May decrease when worker threads exit.
 
 ## Enum Scalars
